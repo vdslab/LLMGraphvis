@@ -65,14 +65,31 @@ def test_announced_price_change_applies_from_its_date():
 
 
 def test_long_context_rate_is_chosen_per_call():
-    # gemini-2.5-pro: 1.25 / 10 up to 200k prompt tokens, 2.50 / 15 above.
+    # gemini-3.1-pro-preview: 2 / 12 up to 200k prompt tokens, 4 / 18 above.
     turn = TurnUsage()
     turn.add_call(UsageData(input_tokens=150_000, output_tokens=1_000))
     turn.add_call(UsageData(input_tokens=250_000, output_tokens=1_000))
-    cost = estimate_cost_usd("gemini-2.5-pro", turn, provider="google")
-    short = (150_000 * 1.25 + 1_000 * 10.00) / 1_000_000
-    long = (250_000 * 2.50 + 1_000 * 15.00) / 1_000_000
+    cost = estimate_cost_usd("gemini-3.1-pro-preview", turn, provider="google")
+    short = (150_000 * 2.00 + 1_000 * 12.00) / 1_000_000
+    long = (250_000 * 4.00 + 1_000 * 18.00) / 1_000_000
     assert cost == pytest.approx(short + long)
+
+
+def test_retired_gemini_model_is_priced_as_its_successor_from_retirement():
+    usage = UsageData(input_tokens=100_000, output_tokens=100_000)
+    before = estimate_cost_usd("gemini-2.5-pro", usage, on=date(2026, 11, 30))
+    after = estimate_cost_usd("gemini-2.5-pro", usage, on=date(2026, 12, 1))
+    successor = estimate_cost_usd("gemini-3.8-flash", usage, on=date(2026, 12, 1))
+    assert before == pytest.approx(0.125 + 1.00)
+    assert after == pytest.approx(successor)
+
+
+def test_gemini_4_carbon_shares_argons_price_change():
+    usage = UsageData(input_tokens=1_000_000, output_tokens=1_000_000)
+    for on in (date(2026, 11, 30), date(2026, 12, 1)):
+        assert estimate_cost_usd("gemini-4-carbon", usage, on=on) == pytest.approx(
+            estimate_cost_usd("gemini-4-argon", usage, on=on)
+        )
 
 
 def test_unknown_model_cost_is_unknown_not_free():

@@ -16,7 +16,7 @@ from tenacity import (
 from app.core.logging import get_logger
 
 from .base import LLMProvider
-from .defaults import DEFAULT_GEMINI_MODEL
+from .defaults import DEFAULT_GEMINI_MODEL, resolve_retired_gemini_model
 from .types import (
     FunctionCallData,
     LLMFunctionCallPart,
@@ -61,9 +61,11 @@ def _is_retryable_error(exception) -> bool:
 
 DEFAULT_VERTEX_LOCATION = "global"
 DEFAULT_THINKING_LEVEL = "medium"
-SUPPORTED_THINKING_LEVELS = {"minimal", "low", "medium", "high"}
+SUPPORTED_THINKING_LEVELS = {"minimal", "low", "medium", "high", "xhigh"}
 # Only these accept "minimal"; the others are sent "low" instead.
-MINIMAL_THINKING_MODELS = ("gemini-3.6-flash", "gemini-3.5-flash-lite")
+MINIMAL_THINKING_MODELS = ("gemini-3.5-flash-lite",)
+# Only these accept "xhigh"; the others are sent "high" instead.
+XHIGH_THINKING_MODELS = ("gemini-4-neon", "gemini-4-hydrogen")
 # Gemini 4 Argon can think for minutes before its first token; Google asks
 # for an HTTP timeout of at least 15 minutes (milliseconds here).
 HTTP_TIMEOUT_MS = 15 * 60 * 1000
@@ -103,7 +105,8 @@ class GoogleGenAIProvider(LLMProvider):
         self.client = self._initialize_client()
         # `or` chains (instead of os.getenv defaults) so that empty-string values —
         # e.g. docker-compose passing through an unset host variable — still fall back.
-        self.model_name = (
+        # A retired model is served as its successor (ADR 0050).
+        self.model_name = resolve_retired_gemini_model(
             model_name or os.getenv("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
         )
         self.thinking_level = (
@@ -129,6 +132,8 @@ class GoogleGenAIProvider(LLMProvider):
             MINIMAL_THINKING_MODELS
         ):
             level = "low"
+        if level == "xhigh" and not self.model_name.startswith(XHIGH_THINKING_MODELS):
+            level = "high"
         return types.ThinkingConfig(thinking_level=level, include_thoughts=True)
 
     def _initialize_client(self) -> genai.Client:

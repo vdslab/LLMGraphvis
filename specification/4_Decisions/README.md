@@ -50,3 +50,4 @@
 | [0047](./0047-initial-layout-where-forceatlas2-does-not-settle.md) | ForceAtlas2 が収束しない規模では、初期レイアウトを spring にする | 採用 |
 | [0048](./0048-remove-overlap-after-force-layouts.md) | 力学モデル系のレイアウトの後に、ノードの重なりを取り除く | 採用 |
 | [0049](./0049-measure-what-a-reduction-loses.md) | 削減候補ごとに失うものを測り、許されるかは質問で決める | 採用 |
+| [0050](./0050-gemini-4-lineup-and-retired-models.md) | Gemini 4 の追加と、提供終了モデルの置き換え | 採用 |

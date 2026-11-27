@@ -18,15 +18,17 @@ A model's rate depends on two more things (ADR 0043):
 
 Rates are list prices per 1M tokens from each provider's pricing page
 (Anthropic first-party API, Google AI Studio paid tier, OpenAI standard tier),
-checked on 2026-10-27. Re-check them when a model is added. Vertex AI routing is
-assumed to bill at the same rates. Gemini context-cache storage, billed per hour,
-is not included.
+checked on 2026-10-27 (Gemini 4 Carbon, Hydrogen and Neon on 2026-11-27; no
+long-context rate is entered for the Gemini 4 models). Re-check them when a
+model is added. Vertex AI routing is assumed to bill at the same rates. Gemini
+context-cache storage, billed per hour, is not included.
 """
 
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Dict, Optional, Tuple
 
+from .providers.defaults import resolve_retired_gemini_model
 from .providers.types import TurnUsage, UsageData
 
 
@@ -61,6 +63,10 @@ def _claude(input: float, output: float, cached: float, write: float) -> Price:
 
 
 _OPUS_5 = _claude(5.00, 25.00, 0.50, 6.25)
+_GEMINI_4_PRO = (
+    Price(Rates(2.00, 10.00, cached_input=0.10)),
+    Price(Rates(4.00, 20.00, cached_input=0.20), since=date(2026, 12, 1)),
+)
 _GEMINI_FLASH = Price(Rates(0.75, 3.75, cached_input=0.075))
 _GEMINI_FLASH_2027 = Price(Rates(1.50, 7.50, cached_input=0.15), since=date(2027, 1, 1))
 # OpenAI publishes no long-context cached rate; it is assumed to double like
@@ -95,11 +101,13 @@ MODEL_PRICING: Dict[str, Tuple[Price, ...]] = {
         ),
     ),
     "claude-haiku-4-5": (_claude(1.00, 5.00, 0.10, 1.25),),
-    # Google Gemini
-    "gemini-4-argon": (
-        Price(Rates(2.00, 10.00, cached_input=0.10)),
-        Price(Rates(4.00, 20.00, cached_input=0.20), since=date(2026, 12, 1)),
-    ),
+    # Google Gemini. Retired models (RETIRED_GEMINI_MODELS) stay listed for
+    # usage recorded before they retired; after that their successor's rate
+    # applies.
+    "gemini-4-argon": _GEMINI_4_PRO,
+    "gemini-4-carbon": _GEMINI_4_PRO,
+    "gemini-4-hydrogen": (Price(Rates(1.50, 7.50, cached_input=0.075)),),
+    "gemini-4-neon": (Price(Rates(3.00, 15.00, cached_input=0.15)),),
     "gemini-3.8-flash": (_GEMINI_FLASH, _GEMINI_FLASH_2027),
     "gemini-3.6-flash": (_GEMINI_FLASH, _GEMINI_FLASH_2027),
     "gemini-3.5-flash-lite": (Price(Rates(0.30, 2.50, cached_input=0.03)),),
@@ -140,10 +148,10 @@ def get_model_pricing(
     """The price of a model on `on` (default: today, UTC), or None when unknown."""
     if provider in FREE_PROVIDERS:
         return _FREE
-    prices = MODEL_PRICING.get(model)
+    on = on or datetime.now(timezone.utc).date()
+    prices = MODEL_PRICING.get(resolve_retired_gemini_model(model, on))
     if not prices:
         return None
-    on = on or datetime.now(timezone.utc).date()
     current = None
     for price in prices:
         if price.since is None or price.since <= on:
