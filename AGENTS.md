@@ -1,9 +1,8 @@
 # AGENTS.md — GraphVisAgent
 
-Chat-driven network visual analytics (master's thesis). The user uploads GraphML
-and drives analysis and encoding through conversation; an LLM agent turns intent
-into MCP calls against a NetworkX service, and the result reaches a D3 canvas
-over SSE.
+Chat-driven network visual analytics (master's thesis): the user uploads GraphML
+and converses; an LLM agent turns intent into MCP calls against a NetworkX
+service, and the result reaches a D3 canvas over SSE.
 
 This is the single source of agent instructions; `CLAUDE.md` and
 `.agent/rules/` only point here.
@@ -33,6 +32,8 @@ listings, DDL and counts went stale before.
 **New features are spec-driven**: a short ADR in `specification/4_Decisions/`
 (copy `0000-template.md`), then code, then the rationale folded into
 `2_Technical_Details/`. Existing behaviour is *not* retro-specified.
+The `domain-modeling` skill follows this: ADRs there in Japanese (plus a README
+row), glossary in specification/GLOSSARY.md.
 
 ## House rules
 
@@ -46,11 +47,11 @@ listings, DDL and counts went stale before.
 
 | Concern | Location |
 |---|---|
-| Always-true policy (role, minimalism, user agency, tool-execution rule) | `backend/app/services/llm/prompts.py` |
-| Procedural know-how, loaded on demand | `backend/app/services/llm/skills/definitions/*.md` |
-| Enforced rules and side effects | `backend/app/services/llm/hooks/builtin/` |
+| Always-true policy (role, minimalism, user agency, tool-execution rule) | `llm/prompts.py` |
+| Procedural know-how, loaded on demand | `llm/skills/definitions/*.md` |
+| Enforced rules and side effects | `llm/hooks/builtin/` |
 | What a tool does and what its parameters mean | the tool's docstring and `Field(description=...)` in `networkx-api/app/mcp/tools/` |
-| What the model sees of a tool result | `backend/app/services/llm/observations.py` |
+| What the model sees of a tool result | `llm/observations.py` |
 | What a token count means, and its cost | `UsageData` in `llm/providers/types.py` (ADR 0025), `llm/pricing.py` |
 | Models, defaults, per-model options | `llm/catalog.py`, `llm/providers/` (ADR 0043) |
 | What an attribute means (`role`, `measurement`) | `networkx-api/app/logic/attribute_semantics.py` (ADR 0030) |

@@ -3,7 +3,9 @@
 Every model id here must have a rate in pricing.py's MODEL_PRICING
 (tests/test_llm_catalog.py checks it), and each provider's default from
 providers/defaults.py must be listed. Models are kept after a newer one ships,
-because chats stay pinned to the model they started with (ADR 0043). LM Studio
+because chats stay pinned to the model they started with (ADR 0043), until
+the provider stops serving them: a retired Gemini model is dropped here and
+read as its successor (RETIRED_GEMINI_MODELS, ADR 0050). LM Studio
 is added dynamically because its model id is chosen by the user in LM Studio
 rather than by this application.
 """
@@ -24,13 +26,13 @@ PROVIDER_CATALOG: List[Dict[str, Any]] = [
         "label": "Google Gemini",
         "models": [
             {"id": "gemini-3.8-flash", "label": "Gemini 3.8 Flash"},
+            {"id": "gemini-4-carbon", "label": "Gemini 4 Carbon"},
             {"id": "gemini-4-argon", "label": "Gemini 4 Argon"},
-            {"id": "gemini-3.6-flash", "label": "Gemini 3.6 Flash"},
+            {"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen"},
+            {"id": "gemini-4-neon", "label": "Gemini 4 Neon (Preview)"},
             {"id": "gemini-3.1-pro-preview", "label": "Gemini 3.1 Pro (Preview)"},
             {"id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash-Lite"},
             {"id": "gemini-3.1-flash-lite", "label": "Gemini 3.1 Flash-Lite"},
-            {"id": "gemini-2.5-flash", "label": "Gemini 2.5 Flash"},
-            {"id": "gemini-2.5-pro", "label": "Gemini 2.5 Pro"},
         ],
     },
     {

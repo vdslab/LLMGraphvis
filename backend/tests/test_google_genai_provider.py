@@ -1,7 +1,9 @@
+from datetime import date
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.services.llm.providers.defaults import resolve_retired_gemini_model
 from app.services.llm.providers.google_genai import GoogleGenAIProvider
 from app.services.llm.providers.types import (
     LLMFunctionCallPart,
@@ -112,8 +114,12 @@ async def test_gemini_3_request_uses_thinking_level(provider):
     [
         ("gemini-4-argon", "medium", "MEDIUM"),
         ("gemini-4-argon", "minimal", "LOW"),
-        ("gemini-3.6-flash", "minimal", "MINIMAL"),
-        ("gemini-2.5-pro", "high", None),
+        ("gemini-4-argon", "xhigh", "HIGH"),
+        ("gemini-4-neon", "xhigh", "XHIGH"),
+        ("gemini-4-hydrogen", "minimal", "LOW"),
+        ("gemini-3.5-flash-lite", "minimal", "MINIMAL"),
+        ("gemini-3.8-flash", "xhigh", "HIGH"),
+        ("gemini-2.5-flash-lite-preview", "high", None),
     ],
 )
 def test_thinking_follows_the_model_generation(provider, model, level, expected_level):
@@ -128,6 +134,30 @@ def test_thinking_follows_the_model_generation(provider, model, level, expected_
         assert config.thinking_level is None
     else:
         assert config.thinking_level.value == expected_level
+
+
+@pytest.mark.parametrize(
+    "pinned, served",
+    [
+        ("gemini-2.5-flash-lite", "gemini-3.5-flash-lite"),
+        ("gemini-3.6-flash", "gemini-3.8-flash"),
+        ("gemini-4-carbon", "gemini-4-carbon"),
+    ],
+)
+def test_retired_model_is_served_as_its_successor(monkeypatch, pinned, served):
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    with patch.object(
+        GoogleGenAIProvider, "_initialize_client", return_value=MagicMock()
+    ):
+        assert GoogleGenAIProvider(model_name=pinned).model_name == served
+
+
+@pytest.mark.parametrize(
+    "on, served",
+    [(date(2026, 11, 30), "gemini-2.5-pro"), (date(2026, 12, 1), "gemini-3.8-flash")],
+)
+def test_retirement_takes_effect_on_its_date(on, served):
+    assert resolve_retired_gemini_model("gemini-2.5-pro", on) == served
 
 
 def test_gemini_4_requires_signed_tool_exchanges(provider):
