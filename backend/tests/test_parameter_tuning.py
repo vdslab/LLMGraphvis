@@ -737,7 +737,7 @@ def test_summary_counts_categories_of_the_redrawn_color():
             }
         },
     }
-    assert tuning._summarize(payload).endswith("louvain_community: 3 categories")
+    assert tuning.pipeline._summarize(payload).endswith("louvain_community: 3 categories")
 
 
 # --- review fixes: aliases, earlier turns, proactive offer ----------------------
@@ -944,5 +944,5 @@ def test_style_reset_does_not_foreground_the_old_tuning_pipeline(user_text):
 
 
 def test_numeric_tuning_requests_are_not_style_resets():
-    assert not tuning._is_style_reset("resolutionを初期値に戻してください")
-    assert not tuning._is_style_reset("ノードサイズを2倍にしてください")
+    assert not tuning.offer._is_style_reset("resolutionを初期値に戻してください")
+    assert not tuning.offer._is_style_reset("ノードサイズを2倍にしてください")

@@ -154,7 +154,7 @@ async def test_message_during_a_running_tuning_apply_does_not_freeze(pg_sessions
     finally:
         faulthandler.cancel_dump_traceback_later()
         app.dependency_overrides.clear()
-        tuning._apply_locks.clear()
+        tuning.pipeline._apply_locks.clear()
 
     db = pg_sessions()
     try:

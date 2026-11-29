@@ -70,7 +70,7 @@ coroutine は MCP の応答を受け取って再開できず、commit してロ�
   ほうが勝つ。
 - 実装の場所は次のとおりである。
   - `backend/app/core/database.py`（`for_update`、`is_lock_timeout`）
-  - `backend/app/services/llm/tuning.py`（`apply`、`_lock_active`、`_plan`、
+  - `backend/app/services/llm/tuning/pipeline.py`（`apply`、`_lock_active`、`_plan`、
     `_run_pipeline`、`_record`）
   - `backend/app/api/v1/endpoints/chat.py`（`process_message`、`apply_parameter_tuning`、
     `stream`）
