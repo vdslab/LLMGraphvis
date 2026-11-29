@@ -6,6 +6,18 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
+from app.logic import centrality
+from app.logic.attributes import (
+    bulk_save_node_attributes,
+    get_cached_attribute,
+    is_cache_valid,
+    load_node_attribute_values,
+    update_attribute_cache_metadata,
+)
+from app.logic.centrality import calculate_centrality
+from app.logic.utils.cache import compute_graph_state_hash
+from app.logic.utils.graph_builder import build_graph_from_db
+from app.mcp.tools.params import AnalysisForceRecompute, NetworkId
 
 logger = logging.getLogger(__name__)
 
@@ -24,19 +36,14 @@ _DISTANCE_WEIGHT_DESC = (
 @mcp.tool()
 @handle_tool_errors
 def analysis_degree_centrality(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     normalized: Annotated[
         bool,
         Field(
             description="If True (default), scores are the fraction of other nodes each node is connected to (degree / (n-1)). If False, returns raw degree counts instead."
         ),
     ] = True,
-    force_recompute: Annotated[
-        bool,
-        Field(
-            description="If True, bypasses the cache and always recomputes, even if a valid cached result exists for this exact graph state and parameters. Default False preserves current auto-caching behavior."
-        ),
-    ] = False,
+    force_recompute: AnalysisForceRecompute = False,
 ) -> str:
     """
     Calculates degree centrality for all nodes and saves as 'degree_centrality' attribute.
@@ -49,8 +56,6 @@ def analysis_degree_centrality(
         str: Status message.
     """
     with get_db_context() as db:
-        from app.logic import centrality
-
         centrality.calculate_centrality(
             network_id, "degree", db, normalized=normalized, force=force_recompute
         )
@@ -60,7 +65,7 @@ def analysis_degree_centrality(
 @mcp.tool()
 @handle_tool_errors
 def analysis_betweenness_centrality(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     weight: Annotated[Optional[str], Field(description=_DISTANCE_WEIGHT_DESC)] = None,
     normalized: Annotated[
         bool,
@@ -87,12 +92,7 @@ def analysis_betweenness_centrality(
             description="Include the source and target endpoints in betweenness counts."
         ),
     ] = False,
-    force_recompute: Annotated[
-        bool,
-        Field(
-            description="If True, bypasses the cache and always recomputes, even if a valid cached result exists for this exact graph state and parameters. Default False preserves current auto-caching behavior."
-        ),
-    ] = False,
+    force_recompute: AnalysisForceRecompute = False,
 ) -> str:
     """
     Calculates betweenness centrality for all nodes and saves as 'betweenness_centrality' attribute.
@@ -107,8 +107,6 @@ def analysis_betweenness_centrality(
         str: Status message.
     """
     with get_db_context() as db:
-        from app.logic import centrality
-
         centrality.calculate_centrality(
             network_id,
             "betweenness",
@@ -128,7 +126,7 @@ def analysis_betweenness_centrality(
 @mcp.tool()
 @handle_tool_errors
 def analysis_closeness_centrality(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     weight: Annotated[Optional[str], Field(description=_DISTANCE_WEIGHT_DESC)] = None,
     wf_improved: Annotated[
         bool,
@@ -136,12 +134,7 @@ def analysis_closeness_centrality(
             description="Scale by the fraction of nodes that can reach each node (Wasserman-Faust correction). Useful for disconnected graphs; defaults to True."
         ),
     ] = True,
-    force_recompute: Annotated[
-        bool,
-        Field(
-            description="If True, bypasses the cache and always recomputes, even if a valid cached result exists for this exact graph state and parameters. Default False preserves current auto-caching behavior."
-        ),
-    ] = False,
+    force_recompute: AnalysisForceRecompute = False,
 ) -> str:
     """
     Calculates closeness centrality for all nodes and saves as 'closeness_centrality' attribute.
@@ -154,8 +147,6 @@ def analysis_closeness_centrality(
         str: Status message.
     """
     with get_db_context() as db:
-        from app.logic import centrality
-
         centrality.calculate_centrality(
             network_id,
             "closeness",
@@ -170,7 +161,7 @@ def analysis_closeness_centrality(
 @mcp.tool()
 @handle_tool_errors
 def analysis_eigenvector_centrality(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     weight: Annotated[
         Optional[str],
         Field(
@@ -195,12 +186,7 @@ def analysis_eigenvector_centrality(
             description="Initial eigenvector keyed by exact node ID; should cover the graph and have a nonzero sum. Omit for the all-ones vector."
         ),
     ] = None,
-    force_recompute: Annotated[
-        bool,
-        Field(
-            description="If True, bypasses the cache and always recomputes, even if a valid cached result exists for this exact graph state and parameters. Default False preserves current auto-caching behavior."
-        ),
-    ] = False,
+    force_recompute: AnalysisForceRecompute = False,
 ) -> str:
     """
     Calculates eigenvector centrality for all nodes and saves as 'eigenvector_centrality' attribute.
@@ -213,8 +199,6 @@ def analysis_eigenvector_centrality(
         str: Status message.
     """
     with get_db_context() as db:
-        from app.logic import centrality
-
         centrality.calculate_centrality(
             network_id,
             "eigenvector",
@@ -233,7 +217,7 @@ def analysis_eigenvector_centrality(
 @mcp.tool()
 @handle_tool_errors
 def analysis_pagerank(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     damping_factor: Annotated[
         float,
         Field(
@@ -282,12 +266,7 @@ def analysis_pagerank(
             description="Convergence tolerance; iteration ends when error is less than node_count times tol.",
         ),
     ] = 1e-6,
-    force_recompute: Annotated[
-        bool,
-        Field(
-            description="If True, bypasses the cache and always recomputes, even if a valid cached result exists for this exact graph state and parameters. Default False preserves current auto-caching behavior."
-        ),
-    ] = False,
+    force_recompute: AnalysisForceRecompute = False,
 ) -> str:
     """
     Calculates PageRank for all nodes and saves as 'pagerank' attribute.
@@ -300,8 +279,6 @@ def analysis_pagerank(
         str: Status message.
     """
     with get_db_context() as db:
-        from app.logic import centrality
-
         centrality.calculate_centrality(
             network_id,
             "pagerank",
@@ -321,13 +298,8 @@ def analysis_pagerank(
 @mcp.tool()
 @handle_tool_errors
 def analysis_clustering_coefficient(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
-    force_recompute: Annotated[
-        bool,
-        Field(
-            description="If True, bypasses the cache and always recomputes, even if a valid cached result exists for this exact graph state and parameters. Default False preserves current auto-caching behavior."
-        ),
-    ] = False,
+    network_id: NetworkId,
+    force_recompute: AnalysisForceRecompute = False,
 ) -> str:
     """
     Calculates the local clustering coefficient for each node and saves as 'clustering' attribute.
@@ -341,14 +313,6 @@ def analysis_clustering_coefficient(
         str: Status message.
     """
     with get_db_context() as db:
-        from app.logic.attributes import (
-            bulk_save_node_attributes,
-            get_cached_attribute,
-            is_cache_valid,
-            load_node_attribute_values,
-            update_attribute_cache_metadata,
-        )
-        from app.logic.utils.cache import compute_graph_state_hash
         from common import models
 
         attr_name = "clustering"
@@ -365,8 +329,6 @@ def analysis_clustering_coefficient(
                 return f"Clustering coefficients (cached) for 'clustering'. Average: {avg:.4f}"
 
         import networkx as nx
-
-        from app.logic.utils.graph_builder import build_graph_from_db
 
         G = build_graph_from_db(network_id, db)
         clustering = nx.clustering(G)
@@ -414,8 +376,6 @@ def analysis_in_degree_centrality(
     Requires a directed graph. Measures received connections, not outgoing reach.
     """
     with get_db_context() as db:
-        from app.logic.centrality import calculate_centrality
-
         calculate_centrality(
             network_id, "in_degree", db, normalized=normalized, force=force_recompute
         )
@@ -439,8 +399,6 @@ def analysis_out_degree_centrality(
     Requires a directed graph. Measures sent connections, not incoming influence.
     """
     with get_db_context() as db:
-        from app.logic.centrality import calculate_centrality
-
         calculate_centrality(
             network_id, "out_degree", db, normalized=normalized, force=force_recompute
         )

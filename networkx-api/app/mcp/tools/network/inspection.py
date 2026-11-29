@@ -7,6 +7,8 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
+from app.logic import network_metadata
+from app.mcp.tools.params import NetworkId
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +53,7 @@ def network_list_all() -> str:
 @mcp.tool()
 @handle_tool_errors
 def network_get_info(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
 ) -> str:
     """
     Returns a full summary of the network: node/edge counts, density, metadata (name, description),
@@ -62,8 +64,6 @@ def network_get_info(
         str: JSON with structure stats and metadata.
     """
     with get_db_context() as db:
-        from app.logic import network_metadata
-
         structure = network_metadata.get_network_structure(db, network_id)
         metadata = network_metadata.get_network_metadata(db, network_id)
         return json.dumps({**structure, **metadata}, default=str)
@@ -72,7 +72,7 @@ def network_get_info(
 @mcp.tool()
 @handle_tool_errors
 def network_list_node_attributes(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
 ) -> str:
     """
     Lists all available node attributes in the network (e.g., 'degree_centrality', 'community', 'country').
@@ -91,8 +91,6 @@ def network_list_node_attributes(
         str: JSON list of attribute names and their types/stats.
     """
     with get_db_context() as db:
-        from app.logic import network_metadata
-
         return json.dumps(
             network_metadata.list_node_attributes(db, network_id), default=str
         )
@@ -101,7 +99,7 @@ def network_list_node_attributes(
 @mcp.tool()
 @handle_tool_errors
 def network_list_edge_attributes(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
 ) -> str:
     """
     Lists all available edge attributes in the network (e.g., 'weight', 'type').
@@ -115,8 +113,6 @@ def network_list_edge_attributes(
         str: JSON list of attribute names and their types/stats.
     """
     with get_db_context() as db:
-        from app.logic import network_metadata
-
         return json.dumps(
             network_metadata.list_edge_attributes(db, network_id), default=str
         )
@@ -125,7 +121,7 @@ def network_list_edge_attributes(
 @mcp.tool()
 @handle_tool_errors
 def network_update_metadata(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     name: Annotated[
         Optional[str], Field(description="New name for the network.")
     ] = None,
@@ -141,8 +137,6 @@ def network_update_metadata(
         str: Status message.
     """
     with get_db_context() as db:
-        from app.logic import network_metadata
-
         return network_metadata.update_network_metadata(
             db, network_id, description, name
         )

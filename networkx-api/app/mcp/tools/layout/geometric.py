@@ -6,14 +6,11 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
+from app.logic import layout
+from app.mcp.tools.params import LayoutForceRecompute, NetworkId
 
 logger = logging.getLogger(__name__)
 
-_FORCE_RECOMPUTE_DESC = (
-    "If True, bypasses the cache and always recomputes. The cache key already includes "
-    "every parameter below, so changing a parameter recomputes on its own — set this only "
-    "when the user explicitly wants the same computation redone."
-)
 
 # All four geometric layouts share this: the renderer normalizes coordinates, so
 # scale/center are inert. Saying so in the schema stops the model from offering
@@ -33,12 +30,12 @@ _CENTER_DESC = (
 @mcp.tool()
 @handle_tool_errors
 def layout_circular(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     scale: Annotated[Optional[float], Field(description=_SCALE_DESC)] = None,
     center: Annotated[
         Optional[Tuple[float, float]], Field(description=_CENTER_DESC)
     ] = None,
-    force_recompute: Annotated[bool, Field(description=_FORCE_RECOMPUTE_DESC)] = False,
+    force_recompute: LayoutForceRecompute = False,
 ) -> str:
     """
     Calculates a circular layout — all nodes equally spaced around a single circle.
@@ -57,8 +54,6 @@ def layout_circular(
 
     """
     with get_db_context() as db:
-        from app.logic import layout
-
         overrides = {"scale": scale, "center": center}
         info = layout.calculate_layout(
             network_id, "circular", db, overrides=overrides, force=force_recompute
@@ -71,7 +66,7 @@ def layout_circular(
 @mcp.tool()
 @handle_tool_errors
 def layout_shell(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     nlist: Annotated[
         Optional[List[List[str]]],
         Field(
@@ -88,7 +83,7 @@ def layout_shell(
     center: Annotated[
         Optional[Tuple[float, float]], Field(description=_CENTER_DESC)
     ] = None,
-    force_recompute: Annotated[bool, Field(description=_FORCE_RECOMPUTE_DESC)] = False,
+    force_recompute: LayoutForceRecompute = False,
 ) -> str:
     """
     Calculates a shell layout — nodes arranged in concentric circles (shells).
@@ -107,8 +102,6 @@ def layout_shell(
 
     """
     with get_db_context() as db:
-        from app.logic import layout
-
         overrides = {
             "nlist": nlist,
             "rotate": rotate,
@@ -126,7 +119,7 @@ def layout_shell(
 @mcp.tool()
 @handle_tool_errors
 def layout_spiral(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     resolution: Annotated[
         Optional[float],
         Field(
@@ -143,7 +136,7 @@ def layout_spiral(
     center: Annotated[
         Optional[Tuple[float, float]], Field(description=_CENTER_DESC)
     ] = None,
-    force_recompute: Annotated[bool, Field(description=_FORCE_RECOMPUTE_DESC)] = False,
+    force_recompute: LayoutForceRecompute = False,
 ) -> str:
     """
     Calculates a spiral layout — nodes arranged along an outward spiral.
@@ -162,8 +155,6 @@ def layout_spiral(
 
     """
     with get_db_context() as db:
-        from app.logic import layout
-
         overrides = {
             "resolution": resolution,
             "equidistant": equidistant,
@@ -181,7 +172,7 @@ def layout_spiral(
 @mcp.tool()
 @handle_tool_errors
 def layout_random(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     seed: Annotated[
         Optional[int],
         Field(
@@ -195,7 +186,7 @@ def layout_random(
             + " NOTE: unlike the other geometric layouts, networkx's random_layout has no `scale` parameter, so none is offered here."
         ),
     ] = None,
-    force_recompute: Annotated[bool, Field(description=_FORCE_RECOMPUTE_DESC)] = False,
+    force_recompute: LayoutForceRecompute = False,
 ) -> str:
     """
     Calculates a random layout — nodes placed at uniformly random positions.
@@ -214,8 +205,6 @@ def layout_random(
 
     """
     with get_db_context() as db:
-        from app.logic import layout
-
         overrides = {"seed": seed, "center": center}
         info = layout.calculate_layout(
             network_id, "random", db, overrides=overrides, force=force_recompute

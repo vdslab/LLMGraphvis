@@ -10,13 +10,14 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
-from app.logic import view_state
+from app.logic import view_state, visualization_builder
+from app.mcp.tools.params import NetworkId
 
 
 @mcp.tool()
 @handle_tool_errors
 def visualization_highlight(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     node_ids: Annotated[
         List[str],
         Field(
@@ -75,8 +76,6 @@ def visualization_highlight(
         nodes and edges are highlighted.
     """
     with get_db_context() as db:
-        from app.logic import visualization_builder
-
         config = view_state.resolve_highlight(
             network_id, db, node_ids, edges, neighbor_hops, dim_opacity, color
         )
@@ -100,7 +99,7 @@ def visualization_highlight(
 @mcp.tool()
 @handle_tool_errors
 def visualization_set_viewport(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     target: Annotated[
         Literal["all", "nodes", "highlighted"],
         Field(
@@ -135,7 +134,6 @@ def visualization_set_viewport(
         dict: A summary of the drawing with a `viewport` instruction for the canvas.
     """
     with get_db_context() as db:
-        from app.logic import visualization_builder
         from common import models
 
         if target == "nodes":

@@ -6,14 +6,11 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
+from app.logic import layout
+from app.mcp.tools.params import LayoutForceRecompute, NetworkId
 
 logger = logging.getLogger(__name__)
 
-_FORCE_RECOMPUTE_DESC = (
-    "If True, bypasses the cache and always recomputes. The cache key already includes "
-    "every parameter below, so changing a parameter recomputes on its own — set this only "
-    "when the user explicitly wants the same computation redone."
-)
 _WEIGHT_DESC = (
     "Edge attribute to use as the numeric edge value (usually 'weight', the weight "
     "imported with the file)."
@@ -36,7 +33,7 @@ _REMOVE_OVERLAP_DESC = (
 @mcp.tool()
 @handle_tool_errors
 def layout_kamada_kawai(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     weight: Annotated[
         Optional[str],
         Field(
@@ -69,7 +66,7 @@ def layout_kamada_kawai(
     remove_overlap: Annotated[
         Optional[bool], Field(description=_REMOVE_OVERLAP_DESC)
     ] = None,
-    force_recompute: Annotated[bool, Field(description=_FORCE_RECOMPUTE_DESC)] = False,
+    force_recompute: LayoutForceRecompute = False,
 ) -> str:
     """
     Calculates a Kamada-Kawai layout — positions nodes to minimize graph-theoretic distance distortion.
@@ -92,8 +89,6 @@ def layout_kamada_kawai(
 
     """
     with get_db_context() as db:
-        from app.logic import layout
-
         overrides = {
             "weight": weight,
             "dist": dist,
@@ -116,7 +111,7 @@ def layout_kamada_kawai(
 @mcp.tool()
 @handle_tool_errors
 def layout_spectral(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     weight: Annotated[
         Optional[str],
         Field(
@@ -128,7 +123,7 @@ def layout_spectral(
     center: Annotated[
         Optional[Tuple[float, float]], Field(description=_SCALE_CENTER_DESC)
     ] = None,
-    force_recompute: Annotated[bool, Field(description=_FORCE_RECOMPUTE_DESC)] = False,
+    force_recompute: LayoutForceRecompute = False,
 ) -> str:
     """
     Calculates a spectral layout — uses the eigenvectors of the graph Laplacian matrix.
@@ -153,8 +148,6 @@ def layout_spectral(
 
     """
     with get_db_context() as db:
-        from app.logic import layout
-
         overrides = {"weight": weight, "scale": scale, "center": center}
         info = layout.calculate_layout(
             network_id, "spectral", db, overrides=overrides, force=force_recompute

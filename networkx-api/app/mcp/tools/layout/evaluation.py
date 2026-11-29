@@ -12,12 +12,24 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
+from app.logic.layout_optimizer import suggest_parameters
+from app.logic.layouts.profile import (
+    profile_graph,
+    recommend_layouts,
+    unsuitable_layouts,
+)
+from app.logic.utils.graph_builder import (
+    WEIGHT_COLUMN,
+    build_graph_from_db,
+    summarize_edge_weights,
+)
+from app.mcp.tools.params import NetworkId
 
 
 @mcp.tool()
 @handle_tool_errors
 def layout_profile(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
 ) -> dict:
     """
     Describes the network's structure as it matters to a layout, and which layout
@@ -32,17 +44,6 @@ def layout_profile(
     explain why a layout looks the way it does. It computes no coordinates.
     """
     with get_db_context() as db:
-        from app.logic.layouts.profile import (
-            profile_graph,
-            recommend_layouts,
-            unsuitable_layouts,
-        )
-        from app.logic.utils.graph_builder import (
-            WEIGHT_COLUMN,
-            build_graph_from_db,
-            summarize_edge_weights,
-        )
-
         weighted = summarize_edge_weights(network_id, db)["is_informative"]
         weight = WEIGHT_COLUMN if weighted else None
         G = build_graph_from_db(network_id, db, weight_attribute=weight)
@@ -58,7 +59,7 @@ def layout_profile(
 @mcp.tool()
 @handle_tool_errors
 def layout_suggest_parameters(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     layout: Annotated[
         Optional[str],
         Field(
@@ -91,8 +92,6 @@ def layout_suggest_parameters(
     Layouts without tunable parameters (circular, bfs, ...) return their metrics only.
     """
     with get_db_context() as db:
-        from app.logic.layout_optimizer import suggest_parameters
-
         return suggest_parameters(
             network_id, db, layout_name=layout, max_candidates=max_candidates
         )

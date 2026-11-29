@@ -6,6 +6,17 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
+from app.logic import visualization_builder
+from app.logic.attribute_semantics import encoding_note
+from app.logic.attributes import get_measurement
+from app.mcp.tools.params import NetworkId
+from app.schemas.visualization import (
+    EdgeColorConfig,
+    EdgeWidthConfig,
+    NodeColorConfig,
+    NodeLabelConfig,
+    NodeSizeConfig,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -46,9 +57,6 @@ def _add_encoding_note(
     """
     if not attribute:
         return
-    from app.logic.attribute_semantics import encoding_note
-    from app.logic.attributes import get_measurement
-
     legend = (vis_data.get("legend") or {}).get(f"{scope}_{channel}") or {}
     scale = legend.get("type") if channel == "color" else None
     note = encoding_note(
@@ -64,7 +72,7 @@ def _add_encoding_note(
 @mcp.tool()
 @handle_tool_errors
 def visualization_set_node_color(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     attribute: Annotated[
         str,
         Field(
@@ -163,9 +171,6 @@ def visualization_set_node_color(
             plus `encoding_note` when the scale does not fit the attribute's measurement.
     """
     with get_db_context() as db:
-        from app.logic import visualization_builder
-        from app.schemas.visualization import NodeColorConfig
-
         config = NodeColorConfig(
             attribute=attribute,
             scale_type=scale_type.upper(),
@@ -193,7 +198,7 @@ def visualization_set_node_color(
 @mcp.tool()
 @handle_tool_errors
 def visualization_set_node_size(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     attribute: Annotated[
         str,
         Field(
@@ -247,9 +252,6 @@ def visualization_set_node_size(
             plus `encoding_note` when the attribute has no numeric order (categorical, identifier, text).
     """
     with get_db_context() as db:
-        from app.logic import visualization_builder
-        from app.schemas.visualization import NodeSizeConfig
-
         config = NodeSizeConfig(
             attribute=attribute,
             min=min_size,
@@ -274,7 +276,7 @@ def visualization_set_node_size(
 @mcp.tool()
 @handle_tool_errors
 def visualization_set_node_labels(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     attribute: Annotated[
         Optional[str],
         Field(
@@ -342,8 +344,6 @@ def visualization_set_node_labels(
         how many nodes carry a permanent label before overlap thinning.
     """
     with get_db_context() as db:
-        from app.logic import visualization_builder
-        from app.schemas.visualization import NodeLabelConfig
         from common import models
 
         if visibility == "nodes":
@@ -384,7 +384,7 @@ def visualization_set_node_labels(
 @mcp.tool()
 @handle_tool_errors
 def visualization_set_edge_color(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     attribute: Annotated[
         Optional[str],
         Field(
@@ -439,9 +439,6 @@ def visualization_set_edge_color(
             plus `encoding_note` when the scale does not fit the attribute's measurement.
     """
     with get_db_context() as db:
-        from app.logic import visualization_builder
-        from app.schemas.visualization import EdgeColorConfig
-
         config = EdgeColorConfig(
             attribute=attribute,
             scale_type=scale_type.upper(),
@@ -467,7 +464,7 @@ def visualization_set_edge_color(
 @mcp.tool()
 @handle_tool_errors
 def visualization_set_edge_width(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     attribute: Annotated[
         Optional[str],
         Field(
@@ -506,9 +503,6 @@ def visualization_set_edge_width(
             plus `encoding_note` when the attribute has no numeric order (categorical, identifier, text).
     """
     with get_db_context() as db:
-        from app.logic import visualization_builder
-        from app.schemas.visualization import EdgeWidthConfig
-
         config = EdgeWidthConfig(
             attribute=attribute,
             min=min_width,

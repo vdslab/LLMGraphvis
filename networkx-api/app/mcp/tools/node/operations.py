@@ -7,6 +7,11 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
+from app.logic import centrality, edit, exploration, search
+from app.logic import filter as filter_logic
+from app.logic.utils.graph_builder import build_graph_from_db
+from app.mcp.tools.params import NetworkId
+from app.schemas.filter import AttributeCondition, Range
 
 logger = logging.getLogger(__name__)
 
@@ -14,7 +19,7 @@ logger = logging.getLogger(__name__)
 @mcp.tool()
 @handle_tool_errors
 def node_search(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     query: Annotated[
         str,
         Field(
@@ -35,8 +40,6 @@ def node_search(
         str: JSON list of matching nodes with id, label, and match info.
     """
     with get_db_context() as db:
-        from app.logic import search
-
         results = search.search_nodes(network_id, query, limit=limit, db=db)
         return json.dumps(results, default=str)
 
@@ -44,7 +47,7 @@ def node_search(
 @mcp.tool()
 @handle_tool_errors
 def node_get_details(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     node_id: Annotated[
         str,
         Field(description="The string ID of the node (as returned by node_search)."),
@@ -61,8 +64,6 @@ def node_get_details(
         str: JSON with id, label, description, and all attributes.
     """
     with get_db_context() as db:
-        from app.logic import search
-
         result = search.get_node_details(network_id, node_id, db)
         if result is None:
             return json.dumps(
@@ -74,7 +75,7 @@ def node_get_details(
 @mcp.tool()
 @handle_tool_errors
 def node_get_top_ranked(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     metric: Annotated[
         str,
         Field(
@@ -98,8 +99,6 @@ def node_get_top_ranked(
         str: JSON list of {"node_id": str, "score": float} sorted by score.
     """
     with get_db_context() as db:
-        from app.logic import centrality
-
         return json.dumps(
             centrality.get_top_nodes(network_id, metric, n, order, db), default=str
         )
@@ -108,7 +107,7 @@ def node_get_top_ranked(
 @mcp.tool()
 @handle_tool_errors
 def node_filter(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     attribute_name: Annotated[
         str,
         Field(
@@ -142,9 +141,6 @@ def node_filter(
         `limit` matched), "nodes": [{"id": str, "label": str}] (at most `limit`)}
     """
     with get_db_context() as db:
-        from app.logic import filter as filter_logic
-        from app.schemas.filter import AttributeCondition, Range
-
         condition = AttributeCondition(attribute_name=attribute_name)
 
         if value is not None:
@@ -171,7 +167,7 @@ def node_filter(
 @mcp.tool()
 @handle_tool_errors
 def node_get_neighbors(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     node_id: Annotated[str, Field(description="The string ID of the node.")],
     include_attributes: Annotated[
         bool,
@@ -201,8 +197,6 @@ def node_get_neighbors(
         attributes) for the `limit` best-connected neighbours.
     """
     with get_db_context() as db:
-        from app.logic import exploration
-        from app.logic.utils.graph_builder import build_graph_from_db
         from common import models
 
         graph = build_graph_from_db(network_id, db).to_undirected(as_view=True)
@@ -245,7 +239,7 @@ def node_get_neighbors(
 @mcp.tool()
 @handle_tool_errors
 def node_common_neighbors(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     node_a: Annotated[str, Field(description="Exact ID of the first node.")],
     node_b: Annotated[str, Field(description="Exact ID of the second node.")],
     limit: Annotated[
@@ -264,15 +258,13 @@ def node_common_neighbors(
     Direction is ignored. Read-only.
     """
     with get_db_context() as db:
-        from app.logic import exploration
-
         return exploration.common_neighbors(network_id, db, node_a, node_b, limit)
 
 
 @mcp.tool()
 @handle_tool_errors
 def node_compare(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     node_ids: Annotated[
         List[str], Field(description="Exact IDs of up to 25 nodes to compare.")
     ],
@@ -290,15 +282,13 @@ def node_compare(
     or describing a handful of nodes. Read-only.
     """
     with get_db_context() as db:
-        from app.logic import exploration
-
         return exploration.compare_nodes(network_id, db, node_ids, attributes)
 
 
 @mcp.tool()
 @handle_tool_errors
 def node_update_label(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     node_id: Annotated[str, Field(description="The string ID of the node to rename.")],
     new_label: Annotated[str, Field(description="The new display label to assign.")],
 ) -> str:
@@ -312,7 +302,5 @@ def node_update_label(
         str: JSON status indicating success or failure.
     """
     with get_db_context() as db:
-        from app.logic import edit
-
         result = edit.update_node_label(network_id, node_id, new_label, db)
         return json.dumps(result)
