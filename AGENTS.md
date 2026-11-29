@@ -212,7 +212,6 @@ CI runs unit, PostgreSQL lock and browser tests; see `QUICKSTART.md`.
 
 - `mypy` reports pre-existing errors in `common/models.py` and the
   provider/history modules.
-- Ad-hoc `verify_*`/`repro_*`/`debug_*` scripts are not tests.
 - `test_agents_md_facts.py` needs the repo root and skips in Docker; run it on
   the host after editing this file.
 
