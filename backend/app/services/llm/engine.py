@@ -929,13 +929,13 @@ class GraphVisAgent:
         """
         try:
             if local_tools.is_local_tool(function_name):
-                context = {
-                    "chat_id": chat_id,
-                    "db": self.db,
-                    "turn_state": turn_state if turn_state is not None else {},
-                    "queue": queue,
-                    "session": session,
-                }
+                context = local_tools.LocalToolContext(
+                    chat_id=chat_id,
+                    db=self.db,
+                    turn_state=turn_state if turn_state is not None else {},
+                    queue=queue,
+                    session=session,
+                )
                 result = await local_tools.execute_local_tool(
                     function_name, args, context
                 )

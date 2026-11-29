@@ -14,6 +14,7 @@ from mcp.types import CONNECTION_CLOSED
 from app.core.logging import get_logger
 
 from .providers.types import ToolDefinition
+from .tool_schema import provider_safe_schema
 
 logger = get_logger(__name__)
 
@@ -146,99 +147,11 @@ def _mcp_to_tool_definition(mcp_tool) -> ToolDefinition:
         "input_schema"
     )
 
-    if tool_schema:
-        if "$defs" in tool_schema or "definitions" in tool_schema:
-            tool_schema = _resolve_schema_refs(tool_schema, tool_schema)
-        tool_schema = _sanitize_schema(tool_schema)
-
-    return ToolDefinition(name=tool_name, description=tool_desc, parameters=tool_schema)
-
-
-def _resolve_schema_refs(schema: dict, root: dict) -> dict:
-    """Recursively resolves $ref in JSON schema by looking up definitions in root.
-
-    Removes $defs/definitions from the final output.
-    """
-    if not isinstance(schema, dict):
-        return schema
-
-    # If this is a reference, resolve it
-    if "$ref" in schema:
-        ref_path = schema["$ref"]
-        # Basic support for local refs like "#/$defs/MyType"
-        if ref_path.startswith("#/"):
-            parts = ref_path.split("/")
-            # Navigate the root to find the definition
-            definition = root
-            for part in parts[1:]:
-                definition = definition.get(part)
-                if definition is None:
-                    break
-
-            if definition:
-                # Recursively resolve the found definition
-                return _resolve_schema_refs(definition, root)
-
-        # If we can't resolve it, return as is (or handle error)
-        return schema
-
-    new_schema = {}
-    for key, value in schema.items():
-        # Skip definitions in the output as they are resolved inline
-        if key in ["$defs", "definitions"]:
-            continue
-
-        if isinstance(value, dict):
-            new_schema[key] = _resolve_schema_refs(value, root)
-        elif isinstance(value, list):
-            new_schema[key] = [
-                _resolve_schema_refs(item, root) if isinstance(item, dict) else item
-                for item in value
-            ]
-        else:
-            new_schema[key] = value
-
-    return new_schema
-
-
-def _sanitize_schema(schema: dict) -> dict:
-    """Recursively remove 'title' from JSON schema."""
-    if not isinstance(schema, dict):
-        return schema
-
-    new_schema = schema.copy()
-    if "title" in new_schema:
-        del new_schema["title"]
-    # Double check for residual $defs if they weren't caught before (though _resolve
-    # handles them)
-    if "$defs" in new_schema:
-        del new_schema["$defs"]
-
-    # Pydantic renders Tuple[...] as a JSON Schema "prefixItems" tuple (draft 2020-12),
-    # which Gemini's Schema type rejects with extra_forbidden. Downgrade to a plain
-    # homogeneous "items" schema, keeping minItems/maxItems to preserve the length.
-    if "prefixItems" in new_schema:
-        prefix_items = new_schema.pop("prefixItems")
-        if "items" not in new_schema and prefix_items:
-            new_schema["items"] = prefix_items[0]
-
-    # Same story for exclusive bounds: Pydantic renders `gt=0` as
-    # "exclusiveMinimum", which Gemini's Schema type also rejects with
-    # extra_forbidden. The bound is enforced server-side when the arguments are
-    # validated, so dropping it from the advertised schema loses nothing.
-    for bound in ("exclusiveMinimum", "exclusiveMaximum"):
-        new_schema.pop(bound, None)
-
-    for key, value in new_schema.items():
-        if isinstance(value, dict):
-            new_schema[key] = _sanitize_schema(value)
-        elif isinstance(value, list):
-            new_schema[key] = [
-                _sanitize_schema(item) if isinstance(item, dict) else item
-                for item in value
-            ]
-
-    return new_schema
+    return ToolDefinition(
+        name=tool_name,
+        description=tool_desc,
+        parameters=provider_safe_schema(tool_schema),
+    )
 
 
 @asynccontextmanager

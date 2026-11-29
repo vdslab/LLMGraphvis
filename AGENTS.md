@@ -114,7 +114,7 @@ written by `engine.py` and by nothing else.
 Auto-discovered from `@mcp.tool()` functions in
 `networkx-api/app/mcp/tools/{domain}/`. Naming is `domain_verb`: `network_*`,
 `node_*`, `subgraph_*`, `analysis_*`, `layout_*`, `visualization_*`. Local tools
-in `backend/.../local_tools.py`: `switch_to_main_network`,
+in `backend/.../local_tools/`: `switch_to_main_network`,
 `switch_to_parent_network`, `skill_load`, `tool_search`, `ask_user`,
 `offer_parameter_tuning`, `apply_parameter_tuning`.
 
