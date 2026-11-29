@@ -6,6 +6,10 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
+from app.logic import visualization_builder
+from app.logic.attributes import load_node_attribute_values
+from app.logic.drawing_description import MAX_CATEGORIES, describe_drawing
+from app.mcp.tools.params import NetworkId
 
 logger = logging.getLogger(__name__)
 
@@ -13,7 +17,7 @@ logger = logging.getLogger(__name__)
 @mcp.tool()
 @handle_tool_errors
 def visualization_generate(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
 ) -> dict:
     """
     Renders the network on the user's canvas with its saved style configuration and returns a summary of the drawing.
@@ -45,8 +49,6 @@ def visualization_generate(
             The user's canvas receives the nodes and links itself.
     """
     with get_db_context() as db:
-        from app.logic import visualization_builder
-
         vis_data = visualization_builder.build_visualization(
             db, network_id, with_quality=True
         )
@@ -57,7 +59,7 @@ def visualization_generate(
 @mcp.tool()
 @handle_tool_errors
 def visualization_get_state(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
 ) -> dict:
     """
     Returns the current visualization configuration (layout, color/size settings) without re-rendering.
@@ -69,15 +71,13 @@ def visualization_get_state(
         dict: Current visual configuration (layout_name, node_size, node_color, edge_width, etc.).
     """
     with get_db_context() as db:
-        from app.logic import visualization_builder
-
         return visualization_builder.get_current_visualization(db, network_id)
 
 
 @mcp.tool()
 @handle_tool_errors
 def visualization_describe(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     group_by: Annotated[
         Optional[str],
         Field(
@@ -126,9 +126,6 @@ def visualization_describe(
     did what was intended, or before describing the drawing to the user.
     """
     with get_db_context() as db:
-        from app.logic import visualization_builder
-        from app.logic.attributes import load_node_attribute_values
-        from app.logic.drawing_description import MAX_CATEGORIES, describe_drawing
         from common import models
 
         vis_data = visualization_builder.build_visualization(
@@ -184,7 +181,7 @@ def visualization_describe(
 @mcp.tool()
 @handle_tool_errors
 def visualization_apply_layout(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
 ) -> dict:
     """
     DEPRECATED — use `visualization_generate` instead, which does exactly the same thing.
@@ -197,8 +194,6 @@ def visualization_apply_layout(
         dict: A summary of the updated drawing (rendered, node_count, link_count, legend, layout_quality).
     """
     with get_db_context() as db:
-        from app.logic import visualization_builder
-
         vis_data = visualization_builder.build_visualization(
             db, network_id, with_quality=True
         )
@@ -209,7 +204,7 @@ def visualization_apply_layout(
 @mcp.tool()
 @handle_tool_errors
 def visualization_reset_style(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     targets: Annotated[
         List[str],
         Field(
@@ -238,8 +233,6 @@ def visualization_reset_style(
         actually had a configuration to clear.
     """
     with get_db_context() as db:
-        from app.logic import visualization_builder
-
         cleared = visualization_builder.reset_style(db, network_id, targets)
         vis_data = visualization_builder.build_visualization(
             db, network_id, with_quality=True
@@ -266,8 +259,6 @@ def visualization_switch_network(
         dict: A summary of the target network's drawing (rendered, node_count, link_count, legend, layout_quality).
     """
     with get_db_context() as db:
-        from app.logic import visualization_builder
-
         vis_data = visualization_builder.build_visualization(
             db, network_id, with_quality=True
         )

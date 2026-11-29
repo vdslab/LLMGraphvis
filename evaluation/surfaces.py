@@ -63,9 +63,7 @@ def _backend_surfaces(
                 "description": tool.description,
                 "input_schema": tool.parameters,
                 "source": "backend-local",
-                "path": str(
-                    config.repo_root / "backend/app/services/llm/local_tools.py"
-                ),
+                "path": str(config.repo_root / "backend/app/services/llm/local_tools"),
             }
         )
     return system, skills, local

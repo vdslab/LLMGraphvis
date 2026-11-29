@@ -8,7 +8,7 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
-from app.logic import paths
+from app.logic import exploration, paths
 
 NetworkId = Annotated[int, Field(description="ID of the network to query.")]
 NodeId = Annotated[
@@ -142,8 +142,6 @@ def analysis_k_shortest_paths(
     direction; costs must be nonnegative. Read-only: to show a route, pass its
     `path` to visualization_highlight(edges='path').
     """
-    from app.logic import exploration
-
     with get_db_context() as db:
         return exploration.k_shortest_paths(
             network_id, db, source_node_id, target_node_id, k, weight

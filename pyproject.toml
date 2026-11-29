@@ -45,7 +45,7 @@ unfixable = []
 # docstring "fix" would change what the model reads.
 "networkx-api/app/mcp/tools/**" = ["E501", "D"]
 # The same holds for the backend's own tool definitions and system prompt.
-"backend/app/services/llm/local_tools.py" = ["E501"]
+"backend/app/services/llm/local_tools/**" = ["E501"]
 "backend/app/services/llm/prompts.py" = ["E501"]
 # Packages re-export their modules; MCP tool packages import for registration.
 "__init__.py" = ["F401", "F403"]
@@ -53,14 +53,10 @@ unfixable = []
 "networkx-api/app/mcp/tools/**/__init__.py" = ["I001"]
 "networkx-api/app/mcp_server.py" = ["I001"]
 # Docstring format is enforced on application code only, not on tests,
-# migrations or ad-hoc scripts.
+# migrations or scripts.
 "**/tests/**" = ["D"]
 "backend/alembic/**" = ["D"]
 "networkx-api/scripts/**" = ["D"]
-"**/verify_*.py" = ["D"]
-"**/repro*.py" = ["D"]
-"networkx-api/list_networks.py" = ["D"]
-"networkx-api/test_schema.py" = ["D"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

@@ -7,6 +7,10 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
+from app.logic import filter as filter_logic
+from app.logic import network_metadata, subgraph
+from app.mcp.tools.params import NetworkId
+from app.schemas.filter import AttributeCondition, Range
 
 logger = logging.getLogger(__name__)
 
@@ -27,8 +31,6 @@ def subgraph_list(
         dict: {"subgraphs": [{"id": int, "name": str, "created_at": str}]}
     """
     with get_db_context() as db:
-        from app.logic import network_metadata
-
         subgraphs = network_metadata.get_subgraphs(db, network_id)
         return {"subgraphs": subgraphs}
 
@@ -65,8 +67,6 @@ def subgraph_create_from_nodes(
         dict: {"new_network_id": int, "content": str}
     """
     with get_db_context() as db:
-        from app.logic import subgraph
-
         result = subgraph.create_subgraph_from_nodes(
             source_network_id=network_id,
             node_ids=node_ids,
@@ -84,7 +84,7 @@ def subgraph_create_from_nodes(
 @mcp.tool()
 @handle_tool_errors
 def subgraph_create_by_filter(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     conditions: Annotated[
         List[Dict[str, Any]],
         Field(
@@ -122,9 +122,6 @@ def subgraph_create_by_filter(
     """
     with get_db_context() as db:
         try:
-            from app.logic import filter as filter_logic
-            from app.schemas.filter import AttributeCondition, Range
-
             parsed_conditions = []
             for cond_dict in conditions:
                 attr_name = cond_dict.get("attribute")

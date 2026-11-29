@@ -693,7 +693,7 @@ async def test_turn_with_active_panel_exposes_apply_tool(db, chat):
     from contextlib import asynccontextmanager
 
     _offer(db, chat)
-    with patch("app.services.llm.engine._create_provider", return_value=MagicMock()):
+    with patch("app.services.llm.providers.factory.build", return_value=MagicMock()):
         agent = GraphVisAgent(db=db)
     exposed = []
 
@@ -737,7 +737,9 @@ def test_summary_counts_categories_of_the_redrawn_color():
             }
         },
     }
-    assert tuning._summarize(payload).endswith("louvain_community: 3 categories")
+    assert tuning.pipeline._summarize(payload).endswith(
+        "louvain_community: 3 categories"
+    )
 
 
 # --- review fixes: aliases, earlier turns, proactive offer ----------------------
@@ -944,5 +946,5 @@ def test_style_reset_does_not_foreground_the_old_tuning_pipeline(user_text):
 
 
 def test_numeric_tuning_requests_are_not_style_resets():
-    assert not tuning._is_style_reset("resolutionを初期値に戻してください")
-    assert not tuning._is_style_reset("ノードサイズを2倍にしてください")
+    assert not tuning.offer._is_style_reset("resolutionを初期値に戻してください")
+    assert not tuning.offer._is_style_reset("ノードサイズを2倍にしてください")

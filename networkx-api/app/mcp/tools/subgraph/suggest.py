@@ -5,6 +5,7 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
+from app.logic import reduction
 
 
 @mcp.tool()
@@ -60,8 +61,6 @@ def subgraph_suggest_reduction(
         "content"}
     """
     with get_db_context() as db:
-        from app.logic import reduction
-
         result = reduction.suggest_reductions(network_id, db, target_nodes)
         sizes = ", ".join(
             f"{c['method']} -> {c['nodes']} nodes"

@@ -154,7 +154,7 @@ async def _async_iter(items):
 
 @pytest.mark.asyncio
 async def test_loop_strips_the_leak_and_asks_for_a_real_reply():
-    with patch("app.services.llm.engine._create_provider") as factory:
+    with patch("app.services.llm.providers.factory.build") as factory:
         factory.return_value = MagicMock(model_name="gemini-2.5-flash")
         agent = GraphVisAgent(db=None)
     reply = [StreamChunk(text="全体を表示しました。")]

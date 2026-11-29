@@ -15,8 +15,12 @@ panel, it is asked once to attach one.
 
 from typing import Optional
 
+from common import models
+
+from ... import tuning
 from ..registry import hook
 from ..types import HookContext, HookEvent
+from .intent import MAX_CONTINUATIONS
 
 # Tools whose drawn result changes markedly with a parameter the user is likely
 # to want to compare, and that parameter.
@@ -31,7 +35,6 @@ SENSITIVE_TOOLS = {
 
 @hook(HookEvent.POST_TOOL, tools="*", priority=40, name="expose_tuning_offer")
 def expose_tuning_offer(ctx: HookContext) -> None:
-    from ... import tuning
 
     if not ctx.tool_name or not tuning.is_tunable_tool(ctx.tool_name):
         return
@@ -48,9 +51,6 @@ def nudge_tuning_offer(ctx: HookContext) -> None:
     detection is not a fork between alternatives, and the granularity knob is
     the more useful thing to attach.
     """
-    from ... import tuning
-    from .intent import MAX_CONTINUATIONS
-
     state = ctx.turn_state
     if state.get("input_request") or state.get("tuning_nudged"):
         return
@@ -117,8 +117,6 @@ def nudge_layout_choice(ctx: HookContext) -> None:
     when it switched algorithm. Runs before `nudge_tuning_offer`, which it
     replaces for such a layout.
     """
-    from .intent import MAX_CONTINUATIONS
-
     state = ctx.turn_state
     if state.get("input_request") or state.get("layout_choice_nudged"):
         return
@@ -183,7 +181,6 @@ def _previous_layout(ctx: HookContext, network_id) -> Optional[str]:
     """
     if ctx.db is None:
         return None
-    from common import models
 
     rows = (
         ctx.db.query(models.ToolExecution.tool_name, models.ToolExecution.arguments)

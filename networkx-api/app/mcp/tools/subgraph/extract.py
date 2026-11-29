@@ -6,7 +6,10 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
+from app.logic import filter as filter_logic
+from app.logic import subgraph
 from app.logic.reduction_impact import describe_extraction
+from app.schemas.filter import AttributeCondition
 
 logger = logging.getLogger(__name__)
 
@@ -40,8 +43,6 @@ def subgraph_ego_network(
         dict: {"new_network_id": int, "content": str}
     """
     with get_db_context() as db:
-        from app.logic import subgraph
-
         result = subgraph.create_ego_network(
             source_network_id=network_id,
             center_node_id=center_node_id,
@@ -88,9 +89,6 @@ def subgraph_community(
         dict: {"new_network_id": int, "content": str}
     """
     with get_db_context() as db:
-        from app.logic import filter as filter_logic
-        from app.schemas.filter import AttributeCondition
-
         condition = AttributeCondition(
             attribute_name=community_attribute, categories=[community_id]
         )
@@ -139,8 +137,6 @@ def subgraph_k_core(
         dict: {"new_network_id": int, "content": str}
     """
     with get_db_context() as db:
-        from app.logic import subgraph
-
         result = subgraph.create_k_core_subgraph(
             source_network_id=network_id, k=k, db=db, preserve_layout=preserve_layout
         )
@@ -171,8 +167,6 @@ def subgraph_largest_component(
         dict: {"new_network_id": int, "content": str}
     """
     with get_db_context() as db:
-        from app.logic import subgraph
-
         result = subgraph.create_largest_component_subgraph(
             source_network_id=network_id,
             db=db,
@@ -213,8 +207,6 @@ def subgraph_high_degree_nodes(
         dict: {"new_network_id": int, "content": str}
     """
     with get_db_context() as db:
-        from app.logic import subgraph
-
         result = subgraph.filter_nodes_by_degree(
             source_network_id=network_id,
             min_degree=min_degree,

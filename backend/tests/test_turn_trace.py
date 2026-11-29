@@ -68,11 +68,11 @@ def test_large_values_are_clipped():
 
 @pytest.mark.asyncio
 async def test_a_denied_call_is_traced_with_the_deciding_hook(trace_dir):
-    with patch("app.services.llm.engine._create_provider") as factory:
+    with patch("app.services.llm.providers.factory.build") as factory:
         factory.return_value = MagicMock(model_name="test-model")
         agent = GraphVisAgent(db=None)
     agent.trace = trace.TurnTrace(chat_id=1, network_id=1)
-    agent._run_tool = AsyncMock()
+    agent.tools.run = AsyncMock()
 
     name = "test_trace_denier"
     registry.register(

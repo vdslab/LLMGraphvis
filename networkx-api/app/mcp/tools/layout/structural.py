@@ -10,14 +10,11 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
+from app.logic import layout
+from app.mcp.tools.params import LayoutForceRecompute, NetworkId
 
 logger = logging.getLogger(__name__)
 
-_FORCE_RECOMPUTE_DESC = (
-    "If True, bypasses the cache and always recomputes. The cache key already includes "
-    "every parameter below, so changing a parameter recomputes on its own — set this only "
-    "when the user explicitly wants the same computation redone."
-)
 _SCALE_CENTER_DESC = (
     "Accepted for completeness but has NO visible effect: the renderer normalizes all "
     "coordinates to a fixed [-1000, 1000] extent before drawing."
@@ -31,7 +28,7 @@ _ALIGN_DESC = (
 @mcp.tool()
 @handle_tool_errors
 def layout_bipartite(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     partition_attribute: Annotated[
         Optional[str],
         Field(
@@ -61,7 +58,7 @@ def layout_bipartite(
     center: Annotated[
         Optional[Tuple[float, float]], Field(description=_SCALE_CENTER_DESC)
     ] = None,
-    force_recompute: Annotated[bool, Field(description=_FORCE_RECOMPUTE_DESC)] = False,
+    force_recompute: LayoutForceRecompute = False,
 ) -> str:
     """
     Calculates a bipartite layout — two facing columns (or rows) of nodes.
@@ -83,8 +80,6 @@ def layout_bipartite(
 
     """
     with get_db_context() as db:
-        from app.logic import layout
-
         overrides = {
             "partition_attribute": partition_attribute,
             "partition_value": partition_value,
@@ -106,7 +101,7 @@ def layout_bipartite(
 @mcp.tool()
 @handle_tool_errors
 def layout_multipartite(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     subset_attribute: Annotated[
         Optional[str],
         Field(
@@ -124,7 +119,7 @@ def layout_multipartite(
     center: Annotated[
         Optional[Tuple[float, float]], Field(description=_SCALE_CENTER_DESC)
     ] = None,
-    force_recompute: Annotated[bool, Field(description=_FORCE_RECOMPUTE_DESC)] = False,
+    force_recompute: LayoutForceRecompute = False,
 ) -> str:
     """
     Calculates a multipartite layout — one column (or row) of nodes per attribute value.
@@ -147,8 +142,6 @@ def layout_multipartite(
 
     """
     with get_db_context() as db:
-        from app.logic import layout
-
         overrides = {
             "subset_attribute": subset_attribute,
             "subset_key": subset_key,
@@ -168,12 +161,12 @@ def layout_multipartite(
 @mcp.tool()
 @handle_tool_errors
 def layout_planar(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     scale: Annotated[Optional[float], Field(description=_SCALE_CENTER_DESC)] = None,
     center: Annotated[
         Optional[Tuple[float, float]], Field(description=_SCALE_CENTER_DESC)
     ] = None,
-    force_recompute: Annotated[bool, Field(description=_FORCE_RECOMPUTE_DESC)] = False,
+    force_recompute: LayoutForceRecompute = False,
 ) -> str:
     """
     Calculates a planar layout — a drawing with no edge crossings at all.
@@ -194,8 +187,6 @@ def layout_planar(
 
     """
     with get_db_context() as db:
-        from app.logic import layout
-
         overrides = {"scale": scale, "center": center}
         info = layout.calculate_layout(
             network_id, "planar", db, overrides=overrides, force=force_recompute
@@ -208,7 +199,7 @@ def layout_planar(
 @mcp.tool()
 @handle_tool_errors
 def layout_bfs(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     start: Annotated[
         str,
         Field(
@@ -225,7 +216,7 @@ def layout_bfs(
     center: Annotated[
         Optional[Tuple[float, float]], Field(description=_SCALE_CENTER_DESC)
     ] = None,
-    force_recompute: Annotated[bool, Field(description=_FORCE_RECOMPUTE_DESC)] = False,
+    force_recompute: LayoutForceRecompute = False,
 ) -> str:
     """
     Calculates a BFS layout — nodes arranged in layers by hop distance from one root node.
@@ -247,8 +238,6 @@ def layout_bfs(
 
     """
     with get_db_context() as db:
-        from app.logic import layout
-
         overrides = {
             "start": start,
             "align": align,

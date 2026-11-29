@@ -1,7 +1,6 @@
 """Validated, persistent questions; the model declares controls, never HTML."""
 
 import json
-import math
 import re
 from datetime import timezone
 from typing import Literal
@@ -12,25 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from app.core.database import for_update
 from common import models
 
-
-def is_valid_number(value, minimum=None, maximum=None, step=None) -> bool:
-    """A finite, non-boolean number inside the bounds and on the step grid.
-
-    The step grid starts at `minimum` (or 0). Shared with parameter tuning
-    (`tuning.py`), whose sliders obey the same contract as a question's.
-    """
-    if not isinstance(value, (int, float)) or isinstance(value, bool):
-        return False
-    if not math.isfinite(value):
-        return False
-    if minimum is not None and value < minimum:
-        return False
-    if maximum is not None and value > maximum:
-        return False
-    if step is not None:
-        steps = (value - (minimum or 0)) / step
-        return math.isclose(steps, round(steps), abs_tol=1e-8)
-    return True
+from .numbers import is_valid_number
+from .tuning import latest_confirmed
 
 
 class InputField(BaseModel):
@@ -366,7 +348,7 @@ def _readable_validation_error(error: ValidationError) -> str:
     """Turn a pydantic dump into one line the model can act on.
 
     The raw ValidationError reaches the model verbatim as the tool result
-    (`engine._run_tool`), and its `[type=..., input_value=..., input_type=...]`
+    (`ToolExecutor.run`), and its `[type=..., input_value=..., input_type=...]`
     tail says nothing about the shape that would have worked.
     """
     problems = []
@@ -434,8 +416,6 @@ def restore_activation(db, chat_id, active_network_id) -> set[str]:
     Confirming a tuning panel resumes its task the same way (ADR 0016); when a
     panel was confirmed after the latest question was asked, its exposure wins.
     """
-    from .tuning import latest_confirmed
-
     request = (
         db.query(models.AnalysisInput)
         .filter_by(chat_id=chat_id, status="answered", network_id=active_network_id)

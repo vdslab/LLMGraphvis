@@ -5,7 +5,10 @@ contributes one block via `ctx.add_context()`.
 """
 
 from app.core.logging import get_logger
+from common import models
 
+from ... import tuning
+from ...skills import registry as skill_registry
 from ..registry import hook
 from ..types import HookContext, HookEvent
 
@@ -15,8 +18,6 @@ logger = get_logger(__name__)
 @hook(HookEvent.TURN_START, priority=10, name="inject_skill_index")
 def inject_skill_index(ctx: HookContext) -> None:
     """The always-on catalogue of loadable skills."""
-    from ...skills import registry as skill_registry
-
     block = skill_registry.index_block()
     if block:
         ctx.add_context(block)
@@ -30,8 +31,6 @@ def inject_skill_suggestions(ctx: HookContext) -> None:
     missed keyword match degrades to "the model picks for itself" rather than
     "the procedure is unreachable".
     """
-    from ...skills import registry as skill_registry
-
     current_layout = _current_layout(ctx)
     large_network = bool(ctx.turn_state.get("network_large"))
     # Recorded for the turn trace (ADR 0032): suggested vs. actually loaded.
@@ -52,7 +51,6 @@ def _current_layout(ctx: HookContext):
     """The layout algorithm the active network was last drawn with, if any."""
     if ctx.db is None or not ctx.network_id:
         return None
-    from common import models
 
     network = (
         ctx.db.query(models.Network.last_layout_name)
@@ -92,8 +90,6 @@ def inject_active_tuning(ctx: HookContext) -> None:
     way the agent learns the canvas no longer shows the values it last chose.
     See ADR 0016.
     """
-    from ... import tuning
-
     if ctx.db is None:
         return
     row = tuning.active_tuning(ctx.db, ctx.chat_id, ctx.network_id)

@@ -114,12 +114,12 @@ written by `engine.py` and by nothing else.
 Auto-discovered from `@mcp.tool()` functions in
 `networkx-api/app/mcp/tools/{domain}/`. Naming is `domain_verb`: `network_*`,
 `node_*`, `subgraph_*`, `analysis_*`, `layout_*`, `visualization_*`. Local tools
-in `backend/.../local_tools.py`: `switch_to_main_network`,
+in `backend/.../local_tools/`: `switch_to_main_network`,
 `switch_to_parent_network`, `skill_load`, `tool_search`, `ask_user`,
 `offer_parameter_tuning`, `apply_parameter_tuning`.
 
-**To add a tool**: `@mcp.tool()` + `@handle_tool_errors`, exported from its
-package's `__init__.py`; no schema is registered by hand. Run
+**To add a tool**: `@mcp.tool()` + `@handle_tool_errors`, listed in its
+package's `__init__` `__all__`; no schema is registered by hand. Run
 `python -m app.mcp.manifest` in `networkx-api/` to refresh `common/mcp_tools.json`, and list the tool in a
 skill's `related_tools` (or `SEARCH_ONLY` in
 `backend/tests/test_skill_tool_references.py`, with a reason), or tests fail (ADR 0027).
@@ -212,7 +212,6 @@ CI runs unit, PostgreSQL lock and browser tests; see `QUICKSTART.md`.
 
 - `mypy` reports pre-existing errors in `common/models.py` and the
   provider/history modules.
-- Ad-hoc `verify_*`/`repro_*`/`debug_*` scripts are not tests.
 - `test_agents_md_facts.py` needs the repo root and skips in Docker; run it on
   the host after editing this file.
 

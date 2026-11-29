@@ -6,16 +6,13 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
+from app.logic import layout
+from app.mcp.tools.params import LayoutForceRecompute, NetworkId
 
 logger = logging.getLogger(__name__)
 
 # Shared parameter descriptions. Wording is duplicated across tools where the
 # meaning is identical so each tool's schema reads standalone for the model.
-_FORCE_RECOMPUTE_DESC = (
-    "If True, bypasses the cache and always recomputes. The cache key already includes "
-    "every parameter below, so changing a parameter recomputes on its own — set this only "
-    "when the user explicitly wants the same computation redone."
-)
 _SEED_DESC = (
     "Random seed for the initial node placement. Force layouts start from random "
     "positions, so successive runs differ unless this is fixed. Defaults to 42, meaning "
@@ -54,7 +51,7 @@ _REMOVE_OVERLAP_DESC = (
 @mcp.tool()
 @handle_tool_errors
 def layout_forceatlas2(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     max_iter: Annotated[
         Optional[int],
         Field(
@@ -133,7 +130,7 @@ def layout_forceatlas2(
     remove_overlap: Annotated[
         Optional[bool], Field(description=_REMOVE_OVERLAP_DESC)
     ] = None,
-    force_recompute: Annotated[bool, Field(description=_FORCE_RECOMPUTE_DESC)] = False,
+    force_recompute: LayoutForceRecompute = False,
 ) -> str:
     """
     Calculates a ForceAtlas2 force-directed layout and saves x, y coordinates as node attributes.
@@ -160,8 +157,6 @@ def layout_forceatlas2(
 
     """
     with get_db_context() as db:
-        from app.logic import layout
-
         overrides = {
             "max_iter": max_iter,
             "gravity": gravity,
@@ -192,7 +187,7 @@ def layout_forceatlas2(
 @mcp.tool()
 @handle_tool_errors
 def layout_spring(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     iterations: Annotated[
         Optional[int],
         Field(
@@ -257,7 +252,7 @@ def layout_spring(
     remove_overlap: Annotated[
         Optional[bool], Field(description=_REMOVE_OVERLAP_DESC)
     ] = None,
-    force_recompute: Annotated[bool, Field(description=_FORCE_RECOMPUTE_DESC)] = False,
+    force_recompute: LayoutForceRecompute = False,
 ) -> str:
     """
     Calculates a Spring (Fruchterman-Reingold) force-directed layout and saves x, y coordinates.
@@ -287,8 +282,6 @@ def layout_spring(
 
     """
     with get_db_context() as db:
-        from app.logic import layout
-
         overrides = {
             "iterations": iterations,
             "k": k,
@@ -318,7 +311,7 @@ def layout_spring(
 @mcp.tool()
 @handle_tool_errors
 def layout_arf(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     scaling: Annotated[
         Optional[float],
         Field(
@@ -364,7 +357,7 @@ def layout_arf(
     remove_overlap: Annotated[
         Optional[bool], Field(description=_REMOVE_OVERLAP_DESC)
     ] = None,
-    force_recompute: Annotated[bool, Field(description=_FORCE_RECOMPUTE_DESC)] = False,
+    force_recompute: LayoutForceRecompute = False,
 ) -> str:
     """
     Calculates an ARF (attractive-repulsive force) layout and saves x, y coordinates.
@@ -386,8 +379,6 @@ def layout_arf(
 
     """
     with get_db_context() as db:
-        from app.logic import layout
-
         overrides = {
             "scaling": scaling,
             "a": a,

@@ -77,4 +77,4 @@ ADR 0035 はアップロード（backend → networkx-api の入力）を REST �
   `networkx-api/app/mcp/tools/visualization/`、
   `networkx-api/app/api/v1/endpoints/visualization.py`、
   `backend/app/services/llm/drawing.py`、`hooks/builtin/side_effects.py`、
-  `llm/tuning.py`、`llm/mcp_client.py`、`backend/app/services/network_service.py`。
+  `llm/tuning/`、`llm/mcp_client.py`、`backend/app/services/network_service.py`。

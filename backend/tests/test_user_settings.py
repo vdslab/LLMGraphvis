@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from app.services.llm.engine import resolve_chat_model
+from app.services.llm.providers.factory import resolve_chat_model
 
 CATALOG = [
     {

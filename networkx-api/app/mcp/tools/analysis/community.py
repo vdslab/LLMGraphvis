@@ -6,6 +6,9 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
+from app.logic import community
+from app.logic.community import calculate_community
+from app.mcp.tools.params import AnalysisForceRecompute, NetworkId
 
 logger = logging.getLogger(__name__)
 
@@ -13,7 +16,7 @@ logger = logging.getLogger(__name__)
 @mcp.tool()
 @handle_tool_errors
 def analysis_detect_communities(
-    network_id: Annotated[int, Field(description="The ID of the network.")],
+    network_id: NetworkId,
     algorithm: Annotated[
         str,
         Field(
@@ -43,12 +46,7 @@ def analysis_detect_communities(
             description="'greedy_modularity'-only. Forces merging until at most this many communities remain. Rejected for other algorithms. Defaults to networkx's own automatic choice if not specified."
         ),
     ] = None,
-    force_recompute: Annotated[
-        bool,
-        Field(
-            description="If True, bypasses the cache and always recomputes, even if a valid cached result exists for this exact graph state and parameters. Default False preserves current auto-caching behavior."
-        ),
-    ] = False,
+    force_recompute: AnalysisForceRecompute = False,
 ) -> str:
     """
     DEPRECATED — use analysis_louvain_communities, analysis_greedy_modularity_communities
@@ -71,8 +69,6 @@ def analysis_detect_communities(
         str: Status message with the exact saved attribute name.
     """
     with get_db_context() as db:
-        from app.logic import community
-
         attr_name = community.calculate_community(
             network_id,
             algorithm,
@@ -134,8 +130,6 @@ def analysis_louvain_communities(
     No coloring, subgraph extraction, view switch, or rendering is performed.
     """
     with get_db_context() as db:
-        from app.logic.community import calculate_community
-
         name = calculate_community(
             network_id,
             "louvain",
@@ -193,8 +187,6 @@ def analysis_greedy_modularity_communities(
     No coloring, extraction, switching, or rendering is performed.
     """
     with get_db_context() as db:
-        from app.logic.community import calculate_community
-
         name = calculate_community(
             network_id,
             "greedy_modularity",
@@ -224,8 +216,6 @@ def analysis_label_propagation_communities(
     No coloring, extraction, switching, or rendering is performed.
     """
     with get_db_context() as db:
-        from app.logic.community import calculate_community
-
         name = calculate_community(
             network_id, "label_propagation", db, force=force_recompute
         )
