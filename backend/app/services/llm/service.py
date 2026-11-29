@@ -7,6 +7,7 @@ from app.core.logging import get_logger
 from common import models
 
 from . import context, emitters, engine, events, history, markup
+from .providers import factory as provider_factory
 from .providers.types import UsageData
 
 logger = get_logger(__name__)
@@ -85,7 +86,7 @@ async def process_chat(
         await emitters.emit_progress(queue, "Analyzing your request")
 
         # 2. Delegate to GraphVisAgent, honoring the chat's pin, else the user's default
-        provider_name, model_name = engine.resolve_chat_model(chat)
+        provider_name, model_name = provider_factory.resolve_chat_model(chat)
         agent = engine.GraphVisAgent(
             db, provider_name=provider_name, model_name=model_name
         )

@@ -693,7 +693,7 @@ async def test_turn_with_active_panel_exposes_apply_tool(db, chat):
     from contextlib import asynccontextmanager
 
     _offer(db, chat)
-    with patch("app.services.llm.engine._create_provider", return_value=MagicMock()):
+    with patch("app.services.llm.providers.factory.build", return_value=MagicMock()):
         agent = GraphVisAgent(db=db)
     exposed = []
 

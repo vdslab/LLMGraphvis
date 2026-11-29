@@ -5,16 +5,13 @@ import os
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from dotenv import load_dotenv
-from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.logging import get_logger
 
 from . import emitters, hooks, inputs, local_tools, markup, mcp_client
-from .catalog import DEFAULT_PROVIDER
-from .observations import _list_cardinality  # noqa: F401  (re-exported)
-from .observations import truncate_tool_result as _truncate_tool_result
+from .observations import truncate_tool_result
 from .prompts import build_system_instruction
-from .providers.base import LLMProvider
+from .providers import factory as provider_factory
 from .providers.types import (
     FunctionCallData,
     LLMFunctionCallPart,
@@ -27,61 +24,11 @@ from .providers.types import (
     UsageData,
 )
 from .tool_catalog import ToolCatalog, exposure_mode, tool_definition_bytes
+from .tool_executor import ToolExecutor, order_tool_calls
 from .trace import NULL_TRACE, TurnTrace, clip, clip_value
 
 logger = get_logger(__name__)
 load_dotenv()
-
-
-# Derived node attributes whose producer/consumer dependency can be identified
-# without guessing. Models occasionally emit a read before its calculation in
-# the same function-call batch; ordering that pair here avoids a recoverable but
-# user-visible tool error while keeping the tools themselves atomic.
-_ANALYSIS_OUTPUTS = {
-    "analysis_degree_centrality": "degree_centrality",
-    "analysis_betweenness_centrality": "betweenness_centrality",
-    "analysis_closeness_centrality": "closeness_centrality",
-    "analysis_eigenvector_centrality": "eigenvector_centrality",
-    "analysis_katz_centrality": "katz_centrality",
-    "analysis_pagerank": "pagerank",
-    "analysis_core_number": "core_number",
-    "analysis_triangles": "triangles",
-}
-
-
-def _order_tool_calls(function_calls: List[FunctionCallData]) -> List[FunctionCallData]:
-    """Place known attribute producers before same-batch ranked reads.
-
-    All unrelated calls retain their model-provided order. Other dependencies,
-    such as layout followed by rendering, are made reliable by sequential tool
-    execution below.
-    """
-    ordered = list(function_calls)
-    index = 0
-    while index < len(ordered):
-        call = ordered[index]
-        if call.name != "node_get_top_ranked":
-            index += 1
-            continue
-
-        metric = call.args.get("metric")
-        producer_index = next(
-            (
-                candidate_index
-                for candidate_index in range(index + 1, len(ordered))
-                if _ANALYSIS_OUTPUTS.get(ordered[candidate_index].name) == metric
-            ),
-            None,
-        )
-        if producer_index is None:
-            index += 1
-            continue
-
-        producer = ordered.pop(producer_index)
-        ordered.insert(index, producer)
-        index += 2
-
-    return ordered
 
 
 # Max working rounds per turn. A round that only loads skills or searches for
@@ -118,59 +65,6 @@ def _is_preparation_step(step_log: Dict[str, Any]) -> bool:
 hooks.load_builtin_hooks()
 
 
-def _create_provider(
-    provider_name: str, model_name: Optional[str] = None
-) -> LLMProvider:
-    """Instantiate the given LLM provider, optionally pinned to a specific model."""
-    if provider_name == "anthropic":
-        from .providers.anthropic_provider import AnthropicProvider
-
-        return AnthropicProvider(model_name=model_name)
-    if provider_name == "openai":
-        from .providers.openai_provider import OpenAIProvider
-
-        return OpenAIProvider(model_name=model_name)
-    if provider_name == "lmstudio":
-        from .providers.lmstudio_provider import LMStudioProvider
-
-        return LMStudioProvider(model_name=model_name)
-    if provider_name == "google":
-        from .providers.google_genai import GoogleGenAIProvider
-
-        return GoogleGenAIProvider(model_name=model_name)
-    raise ValueError(f"Unsupported LLM provider: {provider_name}")
-
-
-def resolve_provider_name(provider_name: Optional[str] = None) -> str:
-    """Resolve a chat's provider pin against the process-wide default."""
-    return (provider_name or os.getenv("LLM_PROVIDER") or DEFAULT_PROVIDER).lower()
-
-
-def resolve_chat_model(chat: Any) -> Tuple[Optional[str], Optional[str]]:
-    """The (provider, model) a chat runs on: its own pin, else its owner's default.
-
-    None parts fall through to the environment defaults in `_create_provider`.
-    A model is only taken together with the provider it was chosen under.
-    """
-    if getattr(chat, "provider", None):
-        return chat.provider, chat.model
-    user = getattr(chat, "user", None)
-    if user is not None and getattr(user, "default_provider", None):
-        return user.default_provider, user.default_model
-    return None, None
-
-
-def create_provider(
-    provider_name: Optional[str] = None, model_name: Optional[str] = None
-) -> LLMProvider:
-    """Build a provider the way the agent does.
-
-    For callers outside the ReAct loop, e.g. the one-shot title generation in
-    titles.py.
-    """
-    return _create_provider(resolve_provider_name(provider_name), model_name)
-
-
 class GraphVisAgent:
     """Agent service for Graph Visualization (Single Agent Mode).
 
@@ -186,11 +80,12 @@ class GraphVisAgent:
         self.db = db
         # provider_name/model_name let a chat pin its own provider/model, overriding
         # the process-wide provider-specific model environment variable defaults.
-        self.provider_name = resolve_provider_name(provider_name)
-        self.provider = _create_provider(self.provider_name, model_name)
+        self.provider_name = provider_factory.resolve_provider_name(provider_name)
+        self.provider = provider_factory.build(self.provider_name, model_name)
+        self.tools = ToolExecutor(db)
         self.turn_usage = TurnUsage()
         # Replaced per turn by process_turn(); a no-op when the loop is driven
-        # directly (tests, execute_tool_loop).
+        # directly (tests).
         self.trace: TurnTrace = NULL_TRACE
         # Full system prompt for this turn. process_turn() appends the network
         # context summary so it is always present regardless of the user prompt.
@@ -660,7 +555,7 @@ class GraphVisAgent:
             model_function_calls = questions[:1]
         else:
             model_function_calls = list(function_calls)
-        execution_function_calls = _order_tool_calls(model_function_calls)
+        execution_function_calls = order_tool_calls(model_function_calls)
 
         # Model turn parts: optional text/thought prefix followed by function call parts
         model_parts = []
@@ -708,64 +603,60 @@ class GraphVisAgent:
                 ),
             }
             step_record["tool_calls"].append(call_record)
-            (
-                result,
-                status,
-                error_msg,
-                feature_name,
-                started_at,
-                completed_at,
-            ) = await self._run_tool_with_events(
-                call.name, call.args, chat_id, session, queue, turn_state
+            outcome = await self.tools.run_with_events(
+                call.name,
+                call.args,
+                chat_id=chat_id,
+                session=session,
+                queue=queue,
+                turn_state=turn_state,
             )
 
-            if status in {"completed", "failed"}:
+            if outcome.status in {"completed", "failed"}:
                 event = (
                     hooks.HookEvent.POST_TOOL
-                    if status == "completed"
+                    if outcome.status == "completed"
                     else hooks.HookEvent.TOOL_ERROR
                 )
-                await self._dispatch_tool_hooks(
+                await self.tools.dispatch_hooks(
                     event,
-                    tool_name=feature_name,
+                    tool_name=outcome.name,
                     args=call.args,
-                    result=result,
-                    error=error_msg,
+                    result=outcome.result,
+                    error=outcome.error,
                     chat_id=chat_id,
                     session=session,
                     queue=queue,
                     turn_state=turn_state,
                 )
 
-            truncated_result = _truncate_tool_result(result)
+            truncated_result = truncate_tool_result(outcome.result)
 
             tool_parts_by_call[id(call)] = LLMFunctionResponsePart(
-                name=feature_name,
+                name=outcome.name,
                 response=truncated_result,
                 call_id=call.call_id,
             )
 
             call_record["result"] = truncated_result
-            call_record["status"] = status
-            call_record["error"] = error_msg
-            call_record["started_at"] = started_at
-            call_record["completed_at"] = completed_at
-            decision = turn_state.pop("_last_decision", None) or {}
+            call_record["status"] = outcome.status
+            call_record["error"] = outcome.error
+            call_record["started_at"] = outcome.started_at
+            call_record["completed_at"] = outcome.completed_at
+            decision = outcome.decision
             self.trace.emit(
                 "tool",
                 iteration=turn_state.get("iteration"),
-                name=feature_name,
+                name=outcome.name,
                 args=clip_value(call.args),
                 effective_args=clip_value(decision.get("effective_args")),
-                status=status,
+                status=outcome.status,
                 decision=decision.get("action", "allow"),
                 decided_by=decision.get("hook_name"),
                 reason=clip(decision.get("reason")),
-                error=clip(error_msg),
-                duration_ms=(
-                    int((completed_at - started_at).total_seconds() * 1000)
-                    if started_at and completed_at
-                    else None
+                error=clip(outcome.error),
+                duration_ms=int(
+                    (outcome.completed_at - outcome.started_at).total_seconds() * 1000
                 ),
                 result=clip_value(truncated_result),
             )
@@ -776,184 +667,6 @@ class GraphVisAgent:
         history.append(LLMMessage(role="tool", parts=tool_parts))
 
         return step_record
-
-    async def _dispatch_tool_hooks(
-        self,
-        event: "hooks.HookEvent",
-        *,
-        tool_name: str,
-        args: Dict[str, Any],
-        chat_id: int,
-        session: Any,
-        queue: Any,
-        turn_state: Dict[str, Any],
-        result: Any = None,
-        error: Optional[str] = None,
-    ) -> Any:
-        """Build a HookContext for a tool-scoped event and run the matching hooks."""
-        ctx = hooks.build_context(
-            event,
-            chat_id=chat_id,
-            network_id=turn_state.get("network_id") or 0,
-            turn_state=turn_state,
-            db=self.db,
-            queue=queue,
-            session=session,
-            tool_name=tool_name,
-            args=args,
-            result=result,
-            error=error,
-        )
-        if event is hooks.HookEvent.PRE_TOOL:
-            return await hooks.registry.run_pre_tool(ctx)
-        if event is hooks.HookEvent.POST_TOOL:
-            return await hooks.registry.run_post_tool(ctx)
-        if event is hooks.HookEvent.TOOL_ERROR:
-            return await hooks.registry.run_tool_error(ctx)
-        raise ValueError(f"{event} is not a tool-scoped hook event")
-
-    async def _run_tool_with_events(
-        self,
-        feature_name: str,
-        args: Dict[str, Any],
-        chat_id: int,
-        session: Any,
-        queue: Any,
-        turn_state: Dict[str, Any],
-    ) -> Tuple[Any, str, Optional[str], str, Any, Any]:
-        """Run PRE_TOOL hooks, then the tool, emitting SSE events around it.
-
-        Returns (result, status, error_msg, feature_name, started_at, completed_at).
-        """
-        from datetime import datetime, timezone
-
-        started_at = datetime.now(timezone.utc)
-        await self._emit_tool_event(queue, feature_name, "started", args)
-
-        decision = await self._dispatch_tool_hooks(
-            hooks.HookEvent.PRE_TOOL,
-            tool_name=feature_name,
-            args=dict(args),
-            chat_id=chat_id,
-            session=session,
-            queue=queue,
-            turn_state=turn_state,
-        )
-
-        # Read back by the caller for the trace; not shared with any hook.
-        turn_state["_last_decision"] = {
-            "action": decision.action,
-            "hook_name": decision.hook_name,
-            "reason": decision.reason,
-        }
-        if decision.action in {"deny", "defer"}:
-            # The decision is handed back as a tool result so the model reads
-            # the reason and can correct itself next iteration.
-            reason = decision.reason or "This call was blocked by a policy hook."
-            completed_at = datetime.now(timezone.utc)
-            if decision.action == "defer":
-                turn_state["tools_deferred"] = turn_state.get("tools_deferred", 0) + 1
-                logger.info(
-                    "Tool '%s' deferred by %s: %s",
-                    feature_name,
-                    decision.hook_name,
-                    reason,
-                )
-                await self._emit_tool_event(queue, feature_name, "deferred", reason)
-                return (
-                    {"deferred": True, "reason": reason},
-                    "deferred",
-                    None,
-                    feature_name,
-                    started_at,
-                    completed_at,
-                )
-
-            turn_state["tools_blocked"] = turn_state.get("tools_blocked", 0) + 1
-            logger.info(
-                f"Tool '{feature_name}' blocked by {decision.hook_name}: {reason}"
-            )
-            await self._emit_tool_event(queue, feature_name, "failed", reason)
-            return (
-                {"error": reason, "blocked_by": decision.hook_name},
-                "failed",
-                reason,
-                feature_name,
-                started_at,
-                completed_at,
-            )
-
-        effective_args = args
-        modification_note = None
-        if decision.action == "modify" and decision.args is not None:
-            turn_state["tools_modified"] = turn_state.get("tools_modified", 0) + 1
-            effective_args = decision.args
-            modification_note = decision.reason
-            turn_state["_last_decision"]["effective_args"] = effective_args
-
-        result, status, error_msg = await self._run_tool(
-            feature_name, effective_args, chat_id, session, turn_state, queue=queue
-        )
-        # What actually ran, after normalization: a tuning panel re-runs these
-        # arguments, never the model's original ones. See ADR 0016.
-        turn_state.setdefault("executed_calls", []).append(
-            {"name": feature_name, "args": effective_args, "status": status}
-        )
-
-        # Tell the model when its arguments were adjusted, so it reports what
-        # actually ran rather than what it asked for.
-        if modification_note and status == "completed":
-            if isinstance(result, dict):
-                result = {**result, "_adjusted_arguments": modification_note}
-            else:
-                result = {"result": result, "_adjusted_arguments": modification_note}
-
-        completed_at = datetime.now(timezone.utc)
-        await self._emit_tool_event(queue, feature_name, status, error_msg)
-
-        return result, status, error_msg, feature_name, started_at, completed_at
-
-    async def _run_tool(
-        self,
-        function_name: str,
-        args: Dict[str, Any],
-        chat_id: int,
-        session: Any,
-        turn_state: Optional[Dict[str, Any]] = None,
-        queue: Any = None,
-    ) -> Tuple[Any, str, Optional[str]]:
-        """Actual execution wrapper.
-
-        `network_id` defaulting used to happen here; it is now the
-        `normalize_network_id` PRE_TOOL hook.
-        """
-        try:
-            if local_tools.is_local_tool(function_name):
-                context = local_tools.LocalToolContext(
-                    chat_id=chat_id,
-                    db=self.db,
-                    turn_state=turn_state if turn_state is not None else {},
-                    queue=queue,
-                    session=session,
-                )
-                result = await local_tools.execute_local_tool(
-                    function_name, args, context
-                )
-            else:
-                result = await mcp_client.execute_tool(
-                    function_name, args, session=session
-                )
-
-            if isinstance(result, dict) and result.get("error"):
-                return result, "failed", str(result["error"])
-            return result, "completed", None
-        except Exception as e:
-            logger.exception(f"Tool execution failed: {e}")
-            if isinstance(e, SQLAlchemyError):
-                # A failed statement (e.g. a row lock timeout) aborts the
-                # transaction; the turn's session is unusable until rolled back.
-                self.db.rollback()
-            return {"error": str(e)}, "failed", str(e)
 
     async def _get_all_tools(self) -> List[ToolDefinition]:
         mcp_tools = await mcp_client.get_tools()
@@ -1037,11 +750,6 @@ class GraphVisAgent:
     async def _emit_thinking_chunk(self, queue: Any, text: str):
         await emitters.emit_thinking_chunk(queue, text)
 
-    async def _emit_tool_event(
-        self, queue: Any, tool: str, status: str, args_or_error: Any
-    ):
-        await emitters.emit_tool_event(queue, tool, status, args_or_error)
-
     async def _emit_render_update(self, queue: Any, vis_data: Dict):
         await emitters.emit_render_update(queue, vis_data)
 
@@ -1078,32 +786,3 @@ class GraphVisAgent:
                         f"      ToolResponsePart: {part.name} -> {resp_str[:300]}..."
                     )
         logger.debug("-" * 50)
-
-
-# --- Legacy/Functional Interface for compatibility with existing route handlers ---
-
-
-async def execute_tool_loop(
-    initial_response, network_id, history, queue, tool_config, chat_id, db
-):
-    """Legacy entry point. Instantiates GraphVisAgent and runs the process."""
-    agent = GraphVisAgent(db)
-    tool_catalog = ToolCatalog(await agent._get_all_tools())
-    turn_state = hooks.new_turn_state(AGENT_MAX_ITERATIONS)
-    turn_state["network_id"] = network_id
-    tool_catalog.initialize_turn(turn_state)
-    initial_tools = agent._tools_for_generation(tool_catalog, turn_state, iteration=0)
-
-    async with mcp_client.ResilientSession() as session:
-        return await agent._execute_tool_loop(
-            initial_stream=agent.provider.generate(
-                history, initial_tools, agent.system_instruction
-            ),
-            history=history,
-            all_tools=tool_catalog,
-            queue=queue,
-            chat_id=chat_id,
-            network_id=network_id,
-            session=session,
-            turn_state=turn_state,
-        )

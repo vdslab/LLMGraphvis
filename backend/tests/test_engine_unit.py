@@ -1,10 +1,12 @@
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from app.services.llm import local_tools
-from app.services.llm.engine import GraphVisAgent, _truncate_tool_result
+from app.services.llm.engine import GraphVisAgent
 from app.services.llm.hooks import new_turn_state
+from app.services.llm.observations import truncate_tool_result as _truncate_tool_result
 from app.services.llm.providers.google_genai import (
     GoogleGenAIProvider,
     _is_retryable_error,
@@ -16,12 +18,13 @@ from app.services.llm.providers.types import (
     UsageData,
 )
 from app.services.llm.tool_catalog import ToolCatalog
+from app.services.llm.tool_executor import ToolOutcome
 
 
 @pytest.fixture
 def mock_agent():
     # Patch the provider factory so no real LLM client is created
-    with patch("app.services.llm.engine._create_provider") as mock_factory:
+    with patch("app.services.llm.providers.factory.build") as mock_factory:
         mock_provider = MagicMock()
         mock_provider.model_name = "test-model"
         mock_factory.return_value = mock_provider
@@ -326,7 +329,7 @@ async def test_loop_does_not_nudge_a_question_to_the_user(mock_agent, mock_queue
 @pytest.mark.asyncio
 async def test_execute_tools_and_update_history(mock_agent, mock_queue):
     """Tool execution appends model + tool turns and records the step log."""
-    mock_agent._run_tool = AsyncMock(
+    mock_agent.tools.run = AsyncMock(
         return_value=({"content": "ok"}, "completed", None)
     )
 
@@ -351,8 +354,8 @@ async def test_execute_tools_and_update_history(mock_agent, mock_queue):
         session=None,
     )
 
-    mock_agent._run_tool.assert_called_once()
-    assert mock_agent._run_tool.call_args[0][0] == "test_tool"
+    mock_agent.tools.run.assert_called_once()
+    assert mock_agent.tools.run.call_args[0][0] == "test_tool"
 
     assert len(history) == 2
     assert history[0].role == "model"
@@ -420,7 +423,7 @@ async def test_same_batch_analysis_runs_before_ranked_read(mock_agent, mock_queu
         execution_order.append(name)
         return ({"content": name}, "completed", None)
 
-    mock_agent._run_tool = AsyncMock(side_effect=run_tool)
+    mock_agent.tools.run = AsyncMock(side_effect=run_tool)
     calls = [
         FunctionCallData(
             name="node_get_top_ranked",
@@ -473,15 +476,16 @@ async def test_post_tool_hook_finishes_before_next_tool(mock_agent, mock_queue):
     """Active-network and render hooks take effect before a dependent call."""
     events = []
 
-    async def run_with_events(name, *_args):
+    async def run_with_events(name, *_args, **_kwargs):
         events.append(f"run:{name}")
-        return ({"content": name}, "completed", None, name, None, None)
+        now = datetime.now(timezone.utc)
+        return ToolOutcome(name, {"content": name}, "completed", None, now, now)
 
     async def dispatch_hook(_event, *, tool_name, **_kwargs):
         events.append(f"hook:{tool_name}")
 
-    mock_agent._run_tool_with_events = AsyncMock(side_effect=run_with_events)
-    mock_agent._dispatch_tool_hooks = AsyncMock(side_effect=dispatch_hook)
+    mock_agent.tools.run_with_events = AsyncMock(side_effect=run_with_events)
+    mock_agent.tools.dispatch_hooks = AsyncMock(side_effect=dispatch_hook)
     calls = [
         FunctionCallData(name="layout_spring", args={}, call_id="layout"),
         FunctionCallData(name="visualization_generate", args={}, call_id="render"),
@@ -511,7 +515,7 @@ async def test_a_denied_tool_is_never_executed(mock_agent, mock_queue):
     """A PRE_TOOL denial must skip the call and hand the reason back as the result."""
     from app.services.llm.hooks import HookEvent, ToolCallDecision, registry
 
-    mock_agent._run_tool = AsyncMock()
+    mock_agent.tools.run = AsyncMock()
     reg_name = "test_denying_hook"
     registry.register(
         HookEvent.PRE_TOOL,
@@ -520,7 +524,7 @@ async def test_a_denied_tool_is_never_executed(mock_agent, mock_queue):
         name=reg_name,
     )
     try:
-        result, status, error, *_ = await mock_agent._run_tool_with_events(
+        outcome = await mock_agent.tools.run_with_events(
             "test_tool",
             {"a": 1},
             chat_id=1,
@@ -533,10 +537,10 @@ async def test_a_denied_tool_is_never_executed(mock_agent, mock_queue):
             r for r in registry._hooks[HookEvent.PRE_TOOL] if r.name != reg_name
         ]
 
-    mock_agent._run_tool.assert_not_called()
-    assert status == "failed"
-    assert result["error"] == "not allowed here"
-    assert result["blocked_by"] == reg_name
+    mock_agent.tools.run.assert_not_called()
+    assert outcome.status == "failed"
+    assert outcome.result["error"] == "not allowed here"
+    assert outcome.result["blocked_by"] == reg_name
 
 
 @pytest.mark.asyncio
@@ -544,7 +548,7 @@ async def test_a_deferred_tool_is_not_recorded_as_a_failure(mock_agent, mock_que
     """An unmet prerequisite returns guidance without emitting a failed call."""
     from app.services.llm.hooks import HookEvent, ToolCallDecision, registry
 
-    mock_agent._run_tool = AsyncMock()
+    mock_agent.tools.run = AsyncMock()
     reg_name = "test_deferring_hook"
     registry.register(
         HookEvent.PRE_TOOL,
@@ -554,7 +558,7 @@ async def test_a_deferred_tool_is_not_recorded_as_a_failure(mock_agent, mock_que
     )
     state = new_turn_state(10)
     try:
-        result, status, error, *_ = await mock_agent._run_tool_with_events(
+        outcome = await mock_agent.tools.run_with_events(
             "node_get_top_ranked",
             {"metric": "degree_centrality"},
             chat_id=1,
@@ -569,10 +573,10 @@ async def test_a_deferred_tool_is_not_recorded_as_a_failure(mock_agent, mock_que
             if item.name != reg_name
         ]
 
-    mock_agent._run_tool.assert_not_called()
-    assert status == "deferred"
-    assert error is None
-    assert result == {"deferred": True, "reason": "calculate the metric first"}
+    mock_agent.tools.run.assert_not_called()
+    assert outcome.status == "deferred"
+    assert outcome.error is None
+    assert outcome.result == {"deferred": True, "reason": "calculate the metric first"}
     assert state["tools_deferred"] == 1
     assert "deferred" in mock_queue.put.call_args_list[-1].args[0]["data"]
 
@@ -582,7 +586,7 @@ async def test_modified_arguments_are_reported_in_the_result(mock_agent, mock_qu
     """The model must see what actually ran, not what it asked for."""
     from app.services.llm.hooks import HookEvent, ToolCallDecision, registry
 
-    mock_agent._run_tool = AsyncMock(
+    mock_agent.tools.run = AsyncMock(
         return_value=({"content": "ok"}, "completed", None)
     )
     reg_name = "test_modifying_hook"
@@ -595,7 +599,7 @@ async def test_modified_arguments_are_reported_in_the_result(mock_agent, mock_qu
         name=reg_name,
     )
     try:
-        result, status, *_ = await mock_agent._run_tool_with_events(
+        outcome = await mock_agent.tools.run_with_events(
             "test_tool",
             {"k": -5},
             chat_id=1,
@@ -608,16 +612,16 @@ async def test_modified_arguments_are_reported_in_the_result(mock_agent, mock_qu
             r for r in registry._hooks[HookEvent.PRE_TOOL] if r.name != reg_name
         ]
 
-    assert mock_agent._run_tool.call_args[0][1] == {"k": 1}
+    assert mock_agent.tools.run.call_args[0][1] == {"k": 1}
     # The note names the responsible hook, so the model can tell an argument
     # correction apart from a value the tool itself chose.
-    assert result["_adjusted_arguments"] == "test_modifying_hook: k was clamped"
+    assert outcome.result["_adjusted_arguments"] == "test_modifying_hook: k was clamped"
 
 
 @pytest.mark.asyncio
 async def test_loop_aborts_when_a_hook_sets_should_abort(mock_agent, mock_queue):
     """Repeated failures end the turn with an explanation."""
-    mock_agent._run_tool = AsyncMock(return_value=({"error": "boom"}, "failed", "boom"))
+    mock_agent.tools.run = AsyncMock(return_value=({"error": "boom"}, "failed", "boom"))
     fc = FunctionCallData(name="test_tool", args={}, call_id="c1")
     mock_agent.provider.generate = MagicMock(
         side_effect=lambda *a, **k: _async_iter([StreamChunk(function_calls=[fc])])
@@ -773,11 +777,11 @@ async def test_raw_generate_fail_non_retryable(mock_google_provider):
 @pytest.mark.asyncio
 async def test_error_envelope_is_a_failure_not_a_completed_tool(mock_agent):
     with patch(
-        "app.services.llm.engine.mcp_client.execute_tool", new_callable=AsyncMock
+        "app.services.llm.tool_executor.mcp_client.execute_tool", new_callable=AsyncMock
     ) as execute:
         execute.return_value = {"error": "Unknown attribute"}
-        result, status, reason = await mock_agent._run_tool(
-            "analysis_test", {}, 1, None
+        result, status, reason = await mock_agent.tools.run(
+            "analysis_test", {}, chat_id=1, session=None
         )
     assert result == {"error": "Unknown attribute"}
     assert status == "failed"

@@ -15,7 +15,7 @@ from typing import Optional
 
 from app.core.logging import get_logger
 
-from .engine import create_provider
+from .providers.factory import create_provider
 from .providers.types import LLMMessage, LLMTextPart, UsageData
 
 logger = get_logger(__name__)

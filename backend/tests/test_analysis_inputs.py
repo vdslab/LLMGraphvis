@@ -318,7 +318,7 @@ async def test_plain_message_is_a_new_request_and_retires_the_question(db, chat)
 
 @pytest.mark.asyncio
 async def test_question_blocks_entire_tool_batch_and_ends_generation(db, chat):
-    with patch("app.services.llm.engine._create_provider", return_value=MagicMock()):
+    with patch("app.services.llm.providers.factory.build", return_value=MagicMock()):
         agent = GraphVisAgent(db=db)
     state = {"network_id": chat.network_id}
     queue = AsyncMock()
@@ -484,7 +484,7 @@ async def test_answering_turn_reopens_with_the_tools_the_question_had(db, chat):
         for name in ("analysis_betweenness_centrality", "visualization_generate")
     ]
 
-    with patch("app.services.llm.engine._create_provider", return_value=MagicMock()):
+    with patch("app.services.llm.providers.factory.build", return_value=MagicMock()):
         agent = GraphVisAgent(db=db)
 
     exposed_per_turn = []
@@ -563,7 +563,7 @@ async def test_consecutive_question_allowed_after_tool_execution_in_resumed_turn
         ),
     ]
 
-    with patch("app.services.llm.engine._create_provider", return_value=MagicMock()):
+    with patch("app.services.llm.providers.factory.build", return_value=MagicMock()):
         agent = GraphVisAgent(db=db)
 
     @asynccontextmanager

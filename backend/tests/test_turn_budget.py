@@ -45,7 +45,7 @@ def _calls(name, n, start=0):
 
 
 def _agent(db, responses):
-    with patch("app.services.llm.engine._create_provider", return_value=MagicMock()):
+    with patch("app.services.llm.providers.factory.build", return_value=MagicMock()):
         agent = GraphVisAgent(db=db)
     agent.provider.generate = MagicMock(side_effect=[_stream(r) for r in responses])
     return agent
