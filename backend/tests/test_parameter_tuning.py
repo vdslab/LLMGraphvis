@@ -737,7 +737,9 @@ def test_summary_counts_categories_of_the_redrawn_color():
             }
         },
     }
-    assert tuning.pipeline._summarize(payload).endswith("louvain_community: 3 categories")
+    assert tuning.pipeline._summarize(payload).endswith(
+        "louvain_community: 3 categories"
+    )
 
 
 # --- review fixes: aliases, earlier turns, proactive offer ----------------------
