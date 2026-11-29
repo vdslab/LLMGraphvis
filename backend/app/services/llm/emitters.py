@@ -10,6 +10,7 @@ import json
 from typing import Any, Dict
 
 from .providers.types import UsageData
+from .usage import usage_payload
 
 
 async def emit_message_chunk(queue: Any, text: str) -> None:
@@ -60,8 +61,6 @@ async def emit_usage_update(
     queue: Any, usage: UsageData, provider_name: str, model_name: str
 ) -> None:
     """The running usage total of the turn in progress (not a delta)."""
-    from .usage import usage_payload
-
     await queue.put(
         {
             "event": "usage_update",

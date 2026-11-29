@@ -19,8 +19,13 @@ import json
 import os
 from typing import Any, Dict, List, Optional
 
-from app.core.logging import get_logger
+import jsonschema
 
+from app.core.logging import get_logger
+from app.services.network_service import NetworkService
+from common import models
+
+from ...local_tools import is_local_tool
 from ...tool_catalog import DEPRECATED_TOOL_NAMES
 from .. import dbinfo
 from ..registry import hook
@@ -32,8 +37,6 @@ logger = get_logger(__name__)
 
 def _schema_problem(schema: Dict[str, Any], args: Dict[str, Any]) -> Optional[str]:
     """The first way `args` breaks the tool's JSON schema, or None if it fits."""
-    import jsonschema
-
     try:
         validator = jsonschema.Draft202012Validator(schema or {})
         error = next(iter(validator.iter_errors(args or {})), None)
@@ -98,9 +101,6 @@ def _network_id_args(args: Dict[str, Any]) -> Dict[str, Any]:
 
 def _owns_network(ctx: HookContext, network_id: int) -> bool:
     """Whether the chat's owner owns `network_id`, memoized for the turn."""
-    from app.services.network_service import NetworkService
-    from common import models
-
     owned = ctx.turn_state.setdefault("_owned_networks", {})
     if network_id not in owned:
         user_id = ctx.db.get(models.Chat, ctx.chat_id).user_id
@@ -119,8 +119,6 @@ def guard_network_ownership(ctx: HookContext) -> Optional[ToolCallDecision]:
     between the two, so unlike other hooks it fails *closed*: an error while
     checking is a denial.
     """
-    from ...local_tools import is_local_tool
-
     if is_local_tool(ctx.tool_name):
         return None
     if ctx.tool_name in CROSS_TENANT_TOOLS:

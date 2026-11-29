@@ -1,11 +1,13 @@
 """Per-turn progressive disclosure for provider tool definitions."""
 
+import json
 import os
 import re
 from dataclasses import dataclass
 from typing import Iterable
 
 from .providers.types import ToolDefinition
+from .skills import registry
 
 INITIAL_TOOL_NAMES = ("skill_load", "tool_search", "ask_user")
 DEPRECATED_TOOL_NAMES = frozenset(
@@ -148,7 +150,6 @@ class ToolCatalog:
 
     @staticmethod
     def _skill_search_text() -> dict[str, str]:
-        from .skills import registry
 
         text: dict[str, list[str]] = {}
         for skill in registry.all():
@@ -162,8 +163,6 @@ class ToolCatalog:
 
 def tool_definition_bytes(tools: Iterable[ToolDefinition]) -> int:
     """Return serialized definition size for observability; this is not tokens."""
-    import json
-
     return len(
         json.dumps(
             [tool.__dict__ for tool in tools], ensure_ascii=False, sort_keys=True

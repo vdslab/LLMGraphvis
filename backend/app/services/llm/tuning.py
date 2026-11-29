@@ -21,6 +21,7 @@ from common import models
 
 from . import drawing, emitters, mcp_client
 from .inputs import is_valid_number
+from .skills import registry as skill_registry
 
 OFFER_TOOL = "offer_parameter_tuning"
 APPLY_TOOL = "apply_parameter_tuning"
@@ -868,8 +869,6 @@ def offerable_pipeline(db, chat_id, network_id, user_text: str) -> list[str] | N
     the last analysis/layout call on this view plus the visualization calls
     that followed it.
     """
-    from .skills import registry as skill_registry
-
     if _is_style_reset(user_text):
         # "戻して" also triggers parameter-tuning, but clearing a channel must
         # not foreground the previous set_* call as the operation to replay.
