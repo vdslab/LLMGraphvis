@@ -437,7 +437,8 @@ const NetworkChatPage = () => {
             onBackgroundClick={handleBackgroundClick}
           />
           {nodes.length > 0 && <LegendPanel />}
-          {nodes.length === 0 && (
+          {/* Not before the chat exists: an upload from /chat/new targets no chat (422). */}
+          {nodes.length === 0 && id !== 'new' && (
             <div
               style={{
                 position: 'absolute',

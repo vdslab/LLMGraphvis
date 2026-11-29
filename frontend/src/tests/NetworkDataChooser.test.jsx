@@ -48,9 +48,11 @@ describe('NetworkDataChooser', () => {
   });
 
   it('disables both input choices while a sample is loading', () => {
-    renderChooser({ busy: true, loadingSampleId: 'karate-club' });
+    const { fileInputRef } = renderChooser({ busy: true, loadingSampleId: 'karate-club' });
 
     expect(screen.getByRole('button', { name: 'Upload GraphML' })).toBeDisabled();
+    // The hidden input too: a file handed to it directly must not upload.
+    expect(fileInputRef.current).toBeDisabled();
     expect(screen.getByText("Loading Zachary's Karate Club…")).toBeInTheDocument();
     expect(
       screen.getByRole('button', {

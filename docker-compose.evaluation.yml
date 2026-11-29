@@ -45,6 +45,8 @@ services:
       timeout: 5s
       retries: 20
     volumes:
+      # The parent mount is read-only, so Docker cannot create /app/common in
+      # it: the tracked networkx-api/common/.gitkeep keeps that mountpoint in a fresh clone.
       - ./networkx-api:/app:ro
       - ./common:/app/common:ro
 
@@ -87,6 +89,8 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
+      # The parent mount is read-only, so Docker cannot create /app/common in
+      # it: the tracked backend/common/.gitkeep keeps that mountpoint in a fresh clone.
       - ./backend:/app:ro
       - ./common:/app/common:ro
 

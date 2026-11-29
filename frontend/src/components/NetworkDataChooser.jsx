@@ -28,6 +28,7 @@ const NetworkDataChooser = ({
       type="file"
       accept=".graphml,.xml"
       onChange={onUpload}
+      disabled={busy}
       tabIndex={-1}
     />
     <button
