@@ -67,3 +67,42 @@ async def emit_usage_update(
             "data": json.dumps(usage_payload(usage, provider_name, model_name)),
         }
     )
+
+
+async def emit_chat_renamed(queue: Any, chat_id: int, name: str) -> None:
+    await queue.put(
+        {
+            "event": "chat_renamed",
+            "data": json.dumps({"chat_id": chat_id, "name": name}),
+        }
+    )
+
+
+async def emit_stored_message(queue: Any, message: Any) -> None:
+    """A stored `models.ChatMessage` as a whole reply. Terminal on the frontend.
+
+    Sent with role "assistant" whatever the stored role, as the panel expects.
+    """
+    created_at = message.created_at.isoformat() if message.created_at else None
+    await queue.put(
+        {
+            "event": "message",
+            "data": json.dumps(
+                {
+                    "id": message.id,
+                    "role": "assistant",
+                    "content": message.content,
+                    "created_at": created_at,
+                }
+            ),
+        }
+    )
+
+
+async def emit_message_complete(queue: Any, payload: Dict[str, Any]) -> None:
+    """The end of a streamed turn. Terminal on the frontend."""
+    await queue.put({"event": "message_complete", "data": json.dumps(payload)})
+
+
+async def emit_agent_error(queue: Any, error: BaseException) -> None:
+    await queue.put({"event": "agent_error", "data": json.dumps(str(error))})

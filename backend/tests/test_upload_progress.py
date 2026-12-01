@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.services import chat_service
+from app.services import upload_service
 from common import models
 
 
@@ -72,7 +72,7 @@ async def _run_upload(
 
         mock_db.query.side_effect = route_query
 
-        await chat_service.handle_upload_background(
+        await upload_service.handle_upload_background(
             1, 100, "<graphml></graphml>", "karate_club.graphml"
         )
 

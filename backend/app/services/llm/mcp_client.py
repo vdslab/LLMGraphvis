@@ -12,15 +12,13 @@ from mcp.shared.exceptions import MCPError
 from mcp.types import CONNECTION_CLOSED
 
 from app.core.logging import get_logger
+from app.core.networkx_api import NETWORKX_API_URL
 
 from .providers.types import ToolDefinition
 from .tool_schema import provider_safe_schema
 
 logger = get_logger(__name__)
 
-# NetworkX API Configuration (networkx-api serves on port 8001; see
-# networkx-api/Dockerfile)
-NETWORKX_API_URL = os.getenv("NETWORKX_API_URL") or "http://networkx-api:8001"
 MCP_ENDPOINT = f"{NETWORKX_API_URL.rstrip('/')}/mcp/"
 
 

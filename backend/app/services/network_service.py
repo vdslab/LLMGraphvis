@@ -3,7 +3,7 @@ from typing import Optional
 import httpx
 from sqlalchemy.orm import Session
 
-from app.services.llm.mcp_client import NETWORKX_API_URL
+from app.core.networkx_api import NETWORKX_API_URL
 from common import models
 
 # A large network's GraphML is built row by row on networkx-api.

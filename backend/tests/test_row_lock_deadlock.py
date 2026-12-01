@@ -124,7 +124,7 @@ async def test_message_during_a_running_tuning_apply_does_not_freeze(pg_sessions
         with (
             patch("app.services.llm.mcp_client.execute_tool", side_effect=slow_layout),
             patch(
-                "app.services.chat_service.handle_process_background", new=AsyncMock()
+                "app.services.turn_service.handle_process_background", new=AsyncMock()
             ),
             patch("app.services.llm.get_event_queue", new_callable=AsyncMock),
         ):

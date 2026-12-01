@@ -4,7 +4,7 @@ import pytest
 
 from app import schemas
 from app.api.v1.endpoints.chat import update_chat
-from app.services import chat_service
+from app.services import turn_service, upload_service
 from app.services.llm import titles
 from app.services.llm.providers.types import StreamChunk
 from common import models
@@ -159,7 +159,7 @@ async def test_autoname_renames_after_first_exchange(db):
         patch("app.services.llm.get_event_queue", new_callable=AsyncMock) as get_queue,
     ):
         get_queue.return_value = mock_queue
-        await chat_service._maybe_autoname_chat(
+        await turn_service._maybe_autoname_chat(
             db, chat.id, "分析して", "done", "google", "gemini-2.5-flash"
         )
 
@@ -180,7 +180,7 @@ async def test_autoname_skips_user_named_chat(db):
     with patch(
         "app.services.llm.titles.generate_chat_title", new_callable=AsyncMock
     ) as generate:
-        await chat_service._maybe_autoname_chat(
+        await turn_service._maybe_autoname_chat(
             db, chat.id, "分析して", "done", "google", "gemini-2.5-flash"
         )
 
@@ -197,7 +197,7 @@ async def test_autoname_runs_only_on_the_first_turn(db):
     with patch(
         "app.services.llm.titles.generate_chat_title", new_callable=AsyncMock
     ) as generate:
-        await chat_service._maybe_autoname_chat(
+        await turn_service._maybe_autoname_chat(
             db, chat.id, "次は中心性を見て", "done", "google", "gemini-2.5-flash"
         )
 
@@ -269,7 +269,7 @@ async def test_upload_names_chat_after_the_file(
 
         mock_db.query.side_effect = route_query
 
-        await chat_service.handle_upload_background(
+        await upload_service.handle_upload_background(
             chat_id, network_id, "<graphml></graphml>", "karate_club.graphml"
         )
 
