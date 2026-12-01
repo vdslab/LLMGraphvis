@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Optional
 import jsonschema
 
 from app.core.logging import get_logger
-from app.services.network_service import NetworkService
+from app.services import network_access
 from common import models
 
 from ...local_tools import is_local_tool
@@ -104,7 +104,7 @@ def _owns_network(ctx: HookContext, network_id: int) -> bool:
     owned = ctx.turn_state.setdefault("_owned_networks", {})
     if network_id not in owned:
         user_id = ctx.db.get(models.Chat, ctx.chat_id).user_id
-        owned[network_id] = NetworkService.verify_network_access(
+        owned[network_id] = network_access.verify_network_access(
             network_id, user_id, ctx.db
         )
     return owned[network_id]
