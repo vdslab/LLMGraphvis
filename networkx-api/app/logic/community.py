@@ -13,6 +13,7 @@ from .attributes import (
     update_attribute_cache_metadata,
 )
 from .utils.cache import compute_graph_state_hash
+from .utils.graph_builder import build_graph_from_db
 
 logger = get_logger(__name__)
 
@@ -85,8 +86,6 @@ def calculate_community(
         f"Community cache MISS for network {network_id}, "
         f"algorithm='{algorithm}'. Recomputing."
     )
-
-    from .utils.graph_builder import build_graph_from_db
 
     G = build_graph_from_db(network_id, db, weight_attribute=parameters.get("weight"))
     nodes = db.query(models.Node).filter(models.Node.network_id == network_id).all()

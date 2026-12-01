@@ -1,4 +1,5 @@
 import colorsys
+import math
 
 
 def normalize(value, min_val, max_val, target_min, target_max):
@@ -149,8 +150,6 @@ def calculate_smart_node_size(num_nodes: int) -> dict:
     # canvas with r = sqrt(size * 10 / pi):
     #   N=30   -> default ~219 -> radius ~26
     #   N=1000 -> default ~38  -> radius ~11
-    import math
-
     base_size = 600 / math.sqrt(num_nodes)
     base_size = max(5.0, min(200.0, base_size))
 
@@ -172,8 +171,6 @@ def calculate_smart_edge_width(num_edges: int) -> dict:
     # Dense graphs need thinner edges: base = 150 / sqrt(E), clamped to
     # [0.2, 10]. E=50 gives about 21 before the clamp, still only 1% of the
     # 2000-unit canvas.
-    import math
-
     base_width = 150 / math.sqrt(num_edges)
     base_width = max(0.2, min(10.0, base_width))
 

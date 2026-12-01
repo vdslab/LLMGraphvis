@@ -16,7 +16,14 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from common import models
+
+from .attributes import get_cached_attribute
+from .layout import BULKY_PARAM_KEYS, build_layout_graph, load_layout_positions
 from .layout_quality import QualityReport, evaluate
+from .layouts import get_spec, resolve_weight
+from .layouts.profile import profile_graph
+from .visualization_builder import display_node_sizes
 
 # Evaluation budget by node count: every candidate is a full layout run.
 _BUDGET_BY_SIZE = ((300, 10), (1000, 6), (3000, 4))
@@ -316,14 +323,6 @@ def suggest_parameters(
     falling back to the layout's own defaults. Each candidate's `arguments` are
     exactly what to pass to the `layout_<name>` tool to reproduce it.
     """
-    from common import models
-
-    from .attributes import get_cached_attribute
-    from .layout import BULKY_PARAM_KEYS, build_layout_graph, load_layout_positions
-    from .layouts import get_spec
-    from .layouts.profile import profile_graph
-    from .visualization_builder import display_node_sizes
-
     network = db.query(models.Network).filter(models.Network.id == network_id).first()
     if network is None:
         raise ValueError(f"Network {network_id} not found.")
@@ -359,8 +358,6 @@ def suggest_parameters(
     # from what it would pick automatically has to be passed back to it.
     weight_argument = None
     if spec.accepts_weight:
-        from .layouts import resolve_weight
-
         automatic, _ = resolve_weight(spec, None, network_id, db)
         if weight_attribute != automatic:
             weight_argument = weight_attribute or "none"

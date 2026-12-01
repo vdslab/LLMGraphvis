@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.logic.attribute_semantics import ROLE_COMMUNITY
 from app.logic.attributes import load_node_attribute_values
+from app.logic.utils.graph_builder import build_graph_from_db
 from common import models
 
 # A group is checked only if it holds at least this share of the network and
@@ -181,8 +182,6 @@ def assess_extraction(
     source_network_id: int, kept_network_id: int, db: Session
 ) -> Dict[str, Any]:
     """What a child network created by a reduction lost against its source."""
-    from app.logic.utils.graph_builder import build_graph_from_db
-
     G = build_graph_from_db(source_network_id, db)
     kept = [
         row.node_id

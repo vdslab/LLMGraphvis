@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Dict, FrozenSet, List, Mapping, Optional, Tuple
 
+from .overlap import separate_overlaps
+
 
 class WeightRole(Enum):
     """What an edge weight means to a layout — which decides the default.
@@ -122,8 +124,6 @@ class LayoutSpec:
         remove = params.pop(REMOVE_OVERLAP, self.removes_overlap)
         pos = self.compute(G, params)
         if remove and self.removes_overlap:
-            from .overlap import separate_overlaps
-
             pos = separate_overlaps(pos, sizes)
         return pos
 
