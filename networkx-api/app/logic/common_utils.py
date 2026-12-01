@@ -11,6 +11,48 @@ def normalize(value, min_val, max_val, target_min, target_max):
     )
 
 
+# Colour names a gradient may use besides hex codes.
+COLOR_NAMES = {
+    "red": "#FF0000",
+    "green": "#008000",
+    "blue": "#0000FF",
+    "white": "#FFFFFF",
+    "black": "#000000",
+    "yellow": "#FFFF00",
+    "cyan": "#00FFFF",
+    "magenta": "#FF00FF",
+    "gray": "#808080",
+    "grey": "#808080",
+    "orange": "#FFA500",
+    "purple": "#800080",
+    "pink": "#FFC0CB",
+    "brown": "#A52A2A",
+    "lightgray": "#D3D3D3",
+    "darkgray": "#A9A9A9",
+}
+
+
+def color_to_rgb(color: str) -> tuple:
+    """`#RRGGBB`, `#RGB` or a name from `COLOR_NAMES` as an (r, g, b) tuple.
+
+    Raises:
+        ValueError: the colour is none of those. Drawing it as some fallback
+            colour instead would hide a typo behind a plausible picture.
+    """
+    h = COLOR_NAMES.get(color.lower(), color).lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    try:
+        if len(h) != 6:
+            raise ValueError
+        return tuple(int(h[i : i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        raise ValueError(
+            f"Unrecognized colour {color!r}: use a hex code such as '#1f77b4' "
+            f"or one of {', '.join(sorted(COLOR_NAMES))}."
+        ) from None
+
+
 def interpolate_color(
     value: float, min_val: float, max_val: float, start_color: str, end_color: str
 ) -> str:
@@ -21,44 +63,8 @@ def interpolate_color(
     ratio = (value - min_val) / (max_val - min_val)
     ratio = max(0, min(1, ratio))  # Clamp
 
-    # Basic color map for common names
-    COLOR_MAP = {
-        "red": "#FF0000",
-        "green": "#008000",
-        "blue": "#0000FF",
-        "white": "#FFFFFF",
-        "black": "#000000",
-        "yellow": "#FFFF00",
-        "cyan": "#00FFFF",
-        "magenta": "#FF00FF",
-        "gray": "#808080",
-        "grey": "#808080",
-        "orange": "#FFA500",
-        "purple": "#800080",
-        "pink": "#FFC0CB",
-        "brown": "#A52A2A",
-        "lightgray": "#D3D3D3",
-        "darkgray": "#A9A9A9",
-    }
-
-    def resolve_color(c):
-        if c.lower() in COLOR_MAP:
-            return COLOR_MAP[c.lower()]
-        return c
-
-    # Parse hex
-    def hex_to_rgb(h):
-        try:
-            h = h.lstrip("#")
-            if len(h) == 3:  # Handle short hex #RGB
-                h = "".join([c * 2 for c in h])
-            return tuple(int(h[i : i + 2], 16) for i in (0, 2, 4))
-        except Exception:
-            # Fallback to black if parsing fails
-            return (0, 0, 0)
-
-    s_rgb = hex_to_rgb(resolve_color(start_color))
-    e_rgb = hex_to_rgb(resolve_color(end_color))
+    s_rgb = color_to_rgb(start_color)
+    e_rgb = color_to_rgb(end_color)
 
     # Convert to HSL (0..1 range)
     s_hls = colorsys.rgb_to_hls(s_rgb[0] / 255.0, s_rgb[1] / 255.0, s_rgb[2] / 255.0)

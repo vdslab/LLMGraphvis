@@ -13,10 +13,13 @@ from typing import Any, Dict, Hashable, Iterable, List, Set
 import networkx as nx
 from sqlalchemy.orm import Session
 
+from app.core.logging import get_logger
 from app.logic.attribute_semantics import ROLE_COMMUNITY
 from app.logic.attributes import load_node_attribute_values
 from app.logic.utils.graph_builder import build_graph_from_db
 from common import models
+
+logger = get_logger(__name__)
 
 # A group is checked only if it holds at least this share of the network and
 # this many nodes; smaller ones are slivers whose loss tells little.
@@ -174,6 +177,12 @@ def describe_extraction(
     try:
         impact = assess_extraction(source_network_id, kept_network_id, db)
     except Exception:  # noqa: BLE001 - see docstring
+        logger.warning(
+            "Could not assess extraction %s -> %s",
+            source_network_id,
+            kept_network_id,
+            exc_info=True,
+        )
         return ""
     return " " + describe(impact)
 

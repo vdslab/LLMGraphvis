@@ -411,17 +411,12 @@ def calculate_layout(
         derived_from=derived_from,
     )
 
-    # Record which layout the network was last drawn with.
-    try:
-        db.execute(
-            text("UPDATE networks SET last_layout_name = :algo WHERE id = :nid"),
-            {"algo": layout_name, "nid": network_id},
-        )
-        db.commit()
-    except Exception as e:
-        db.rollback()
-        logger.warning(f"Failed to update last_layout_name: {e}")
-        # non-critical, proceed
+    # Record which layout the network was last drawn with: the next drawing
+    # reads its coordinates from this name.
+    db.query(models.Network).filter(models.Network.id == network_id).update(
+        {models.Network.last_layout_name: layout_name}, synchronize_session="fetch"
+    )
+    db.commit()
 
     return {**result, "cached": False}
 
