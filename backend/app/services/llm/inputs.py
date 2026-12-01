@@ -2,13 +2,13 @@
 
 import json
 import re
-from datetime import timezone
 from typing import Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from app.core.database import for_update
+from app.core.timeutil import as_utc
 from common import models
 
 from .numbers import is_valid_number
@@ -435,19 +435,12 @@ def restore_activation(db, chat_id, active_network_id) -> set[str]:
         if (
             request is None
             or request.created_at is None
-            or _naive(confirmed.confirmed_at) > _naive(request.created_at)
+            or as_utc(confirmed.confirmed_at) > as_utc(request.created_at)
         ):
             source = confirmed
     if source is None or not source.activated_tools:
         return set()
     return {name for name in source.activated_tools if isinstance(name, str)}
-
-
-def _naive(moment):
-    """SQLite drops tzinfo; compare both sides as naive UTC."""
-    if moment.tzinfo is not None:
-        moment = moment.astimezone(timezone.utc).replace(tzinfo=None)
-    return moment
 
 
 def accept_answer(chat, db, request_id, values, content):
