@@ -9,6 +9,9 @@ import math
 import networkx as nx
 import numpy as np
 
+from ..common_utils import calculate_smart_node_size
+from ..layout_quality import evaluate, radius_from_size
+from ..visualization_builder import display_node_sizes
 from .base import Knob, WeightRole, register
 from .components import layout_by_part
 
@@ -264,9 +267,6 @@ def _spring_part(H, params, total):
     by the energy method runs `_SPRING_SHORT_ITERATIONS` first, continues to
     `iterations`, and keeps whichever state `layout_quality` scores better.
     """
-    from ..common_utils import calculate_smart_node_size
-    from ..layout_quality import evaluate
-
     m = H.number_of_nodes()
     params = dict(params)
     if params.get("k") is not None:
@@ -294,9 +294,6 @@ def prepare_forceatlas2(G, network_id, overrides, db):
     networkx wants one radius per node, which no caller can type out for a real
     graph, so the app fills it in from the saved node-size style.
     """
-    from ..layout_quality import radius_from_size
-    from ..visualization_builder import display_node_sizes
-
     if not overrides.pop("size_aware", None):
         return
     if overrides.get("node_size") is not None:

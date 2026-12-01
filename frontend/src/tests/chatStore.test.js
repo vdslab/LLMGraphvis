@@ -299,6 +299,16 @@ describe('chatStore finalizing a turn', () => {
 
     expect(state().messages.filter((m) => m.id === 42)).toHaveLength(1);
   });
+
+  it('replaces the streamed message instead of changing it in place', () => {
+    state().appendMessageChunk('partial');
+    const streamed = state().messages.at(-1);
+
+    state().finalizeStreamingMessage(42, 'full answer', []);
+
+    expect(streamed).toMatchObject({ content: 'partial', isStreaming: true });
+    expect(state().messages.at(-1)).toMatchObject({ id: 42, content: 'full answer', isStreaming: false });
+  });
 });
 
 describe('chatStore resync', () => {

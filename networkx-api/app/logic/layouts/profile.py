@@ -16,6 +16,8 @@ from typing import Optional
 
 import networkx as nx
 
+from .force_directed import fa2_settles
+
 # Planarity and bipartiteness are linear-time, but not free; above this size
 # they are reported as unknown rather than slowing every layout run.
 STRUCTURE_CHECK_LIMIT = 5_000
@@ -109,8 +111,6 @@ def recommend_layouts(profile: GraphProfile) -> list:
                 "(pass the root as `start`)",
             )
         )
-    from .force_directed import fa2_settles
-
     fa2_cut_short = not fa2_settles(profile.nodes)
     if fa2_cut_short:
         # At this size ForceAtlas2 stops long before it converges and leaves an

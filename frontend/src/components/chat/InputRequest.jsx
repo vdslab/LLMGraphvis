@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import clsx from 'clsx';
-import api, { getApiErrorMessage } from '../../services/api';
+import { getInputRequest } from '../../services/api';
 import { useChatStore } from '../../stores/chatStore';
-import { useNetworkStore } from '../../stores/networkStore';
+import { useLiveInteraction } from '../../hooks/useLiveInteraction';
+import { looksJapanese } from '../../utils/chatInteraction';
 
 /** Chrome the model does not write, in the two languages it writes questions in.
  *  The backend sends question, labels and options in the conversation language
@@ -35,11 +36,9 @@ const STRINGS = {
   },
 };
 
-const JAPANESE = /[\u3040-\u30ff\u4e00-\u9fff]/;
-
 /** Match the chrome to the language the question itself is written in. */
 const stringsFor = (request) => (
-  JAPANESE.test([
+  looksJapanese([
     request.question,
     ...(request.fields ?? []).flatMap((field) => [field.label, ...(field.options ?? [])]),
   ].join(' ')) ? STRINGS.ja : STRINGS.en
@@ -51,29 +50,20 @@ const formatAnswer = (value, text = STRINGS.en) => Array.isArray(value)
 
 /** A persisted question. Server state, never initial UI values, proves submission. */
 export default function InputRequest({ request }) {
-  const { chatId, isLoading, messages, sendMessage } = useChatStore();
-  const networkId = useNetworkStore((state) => state.networkId);
+  const chatId = useChatStore((state) => state.chatId);
+  const isLoading = useChatStore((state) => state.isLoading);
+  const sendMessage = useChatStore((state) => state.sendMessage);
   const [current, setCurrent] = useState(request);
   const text = stringsFor(current);
-  const [verified, setVerified] = useState(false);
-  const [error, setError] = useState('');
+  const { verified, error, setError } = useLiveInteraction(
+    () => getInputRequest(request.chat_id, request.id), setCurrent, `${request.chat_id}:${request.id}`,
+  );
   const [sending, setSending] = useState(false);
   const [values, setValues] = useState(() => Object.fromEntries(
     request.fields.map((field) => [field.id,
       field.kind === 'multiselect' ? [] : field.kind === 'slider' ? field.minimum : '',
     ]),
   ));
-
-  useEffect(() => {
-    let active = true;
-    setVerified(false);
-    api.get(`/chat/${request.chat_id}/inputs/${request.id}`).then(({ data }) => {
-      if (active) { setCurrent(data); setVerified(true); setError(''); }
-    }).catch((failure) => {
-      if (active) setError(getApiErrorMessage(failure));
-    });
-    return () => { active = false; };
-  }, [request.id, request.chat_id, isLoading, messages.length, networkId]);
 
   const disabled = !verified || current.status !== 'pending' || isLoading || sending
     || String(chatId) !== String(request.chat_id);
@@ -121,6 +111,7 @@ export default function InputRequest({ request }) {
             );
 
             if (field.kind === 'multiselect') {
+              const otherChecked = Array.isArray(value) && value.some((item) => typeof item === 'object');
               return (
                 <fieldset key={field.id} className="input-request__choices" role="group" aria-label={field.label}>
                   <legend className="input-request__legend">{field.label}</legend>
@@ -142,17 +133,17 @@ export default function InputRequest({ request }) {
                     })}
                     {allowOther && (
                       <div className="input-request__other-wrapper">
-                        <label className={clsx('input-request__choice-card', isOther && 'is-selected')}>
+                        <label className={clsx('input-request__choice-card', otherChecked && 'is-selected')}>
                           <input
                             type="checkbox"
-                            checked={Array.isArray(value) && value.some((item) => typeof item === 'object')}
+                            checked={otherChecked}
                             onChange={(event) => update(field.id, event.target.checked
                               ? [...value, { other: '' }] : value.filter((item) => typeof item !== 'object'))}
                           />
                           <span className="input-request__indicator input-request__indicator--checkbox" aria-hidden="true" />
                           <span className="input-request__choice-text">{text.other}</span>
                         </label>
-                        {Array.isArray(value) && value.some((item) => typeof item === 'object') && otherInput(
+                        {otherChecked && otherInput(
                           value.find((item) => typeof item === 'object').other,
                           (text) => update(field.id, value.map((item) => typeof item === 'object' ? { other: text } : item)),
                         )}

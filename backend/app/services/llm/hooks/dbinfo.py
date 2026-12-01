@@ -12,6 +12,7 @@ see `guards`/`normalize`, which stash them in `HookContext.turn_state`.
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy import func
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.logging import get_logger
 from common import models
@@ -62,7 +63,7 @@ def graph_size(db: Any, network_id: int) -> Tuple[int, int]:
             .scalar()
         ) or 0
         return (int(nodes), int(edges))
-    except Exception as e:
+    except SQLAlchemyError as e:  # Fails open: an unknown size blocks nothing.
         logger.warning(f"graph_size lookup failed for network {network_id}: {e}")
         return (0, 0)
 

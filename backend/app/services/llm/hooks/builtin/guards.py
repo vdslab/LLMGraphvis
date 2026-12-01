@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Optional
 import jsonschema
 
 from app.core.logging import get_logger
-from app.services.network_service import NetworkService
+from app.services import network_access
 from common import models
 
 from ...local_tools import is_local_tool
@@ -30,7 +30,7 @@ from ...tool_catalog import DEPRECATED_TOOL_NAMES
 from .. import dbinfo
 from ..registry import hook
 from ..types import HookContext, HookEvent, ToolCallDecision
-from .normalize import _attribute_arg, resolve_attribute
+from .normalize import attribute_arg, resolve_attribute
 
 logger = get_logger(__name__)
 
@@ -104,7 +104,7 @@ def _owns_network(ctx: HookContext, network_id: int) -> bool:
     owned = ctx.turn_state.setdefault("_owned_networks", {})
     if network_id not in owned:
         user_id = ctx.db.get(models.Chat, ctx.chat_id).user_id
-        owned[network_id] = NetworkService.verify_network_access(
+        owned[network_id] = network_access.verify_network_access(
             network_id, user_id, ctx.db
         )
     return owned[network_id]
@@ -174,8 +174,8 @@ MAX_TOOL_FAILURES = _env_int("AGENT_MAX_TOOL_FAILURES", 3)
 def _fingerprint(tool_name: str, args: Dict[str, Any]) -> str:
     try:
         return f"{tool_name}:{json.dumps(args, sort_keys=True, default=str)}"
-    except Exception:
-        return f"{tool_name}:{sorted(args.keys())}"
+    except (TypeError, ValueError):  # Mixed-type keys, or a circular value.
+        return f"{tool_name}:{sorted(map(str, args))}"
 
 
 @hook(HookEvent.PRE_TOOL, tools="*", priority=40, name="guard_repeat_call")
@@ -292,7 +292,7 @@ def guard_attribute_exists(ctx: HookContext) -> Optional[ToolCallDecision]:
     guess.
     """
     tool_name = ctx.tool_name or ""
-    arg_name = _attribute_arg(tool_name, ctx.args)
+    arg_name = attribute_arg(tool_name, ctx.args)
     if not arg_name:
         return None
 
@@ -436,11 +436,12 @@ def _format_candidates(names: List[str], limit: int = 40) -> str:
 
 @hook(HookEvent.TOOL_ERROR, tools="*", priority=50, name="guard_consecutive_failures")
 def guard_consecutive_failures(ctx: HookContext) -> None:
-    """End the turn after repeated failures of the same tool.
+    """End the turn once the same tool has failed MAX_TOOL_FAILURES times in it.
 
     The prompt has always said "if you fail 3 times, stop and report"; nothing
     enforced it, so a model could burn the whole iteration budget retrying. The
-    loop reads `should_abort` and reports the reason to the user.
+    loop reads `should_abort` and reports the reason to the user. A success in
+    between does not reset the count.
     """
     tool_name = ctx.tool_name or "unknown"
     failures = ctx.turn_state.setdefault("failure_counts", {})
@@ -450,7 +451,7 @@ def guard_consecutive_failures(ctx: HookContext) -> None:
         return
 
     ctx.abort_turn(
-        f"'{tool_name}' failed {failures[tool_name]} times in a row. "
+        f"'{tool_name}' failed {failures[tool_name]} times in this turn. "
         f"Last error: {ctx.error}"
     )
     logger.warning(f"Turn aborted: {tool_name} failed {failures[tool_name]} times")

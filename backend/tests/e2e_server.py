@@ -4,7 +4,7 @@ Loaded only by docker-compose.test.yml; production never imports this module.
 """
 
 from app.main import app  # noqa: F401
-from app.services import chat_service, llm
+from app.services import llm, turn_service
 from app.services.llm import drawing, emitters, events, mcp_client, tuning
 from app.services.llm.markup import tool_execution_marker
 from app.services.llm.providers.types import UsageData
@@ -82,4 +82,4 @@ async def skip_title(*args, **kwargs):
     return None
 
 
-chat_service._maybe_autoname_chat = skip_title
+turn_service._maybe_autoname_chat = skip_title

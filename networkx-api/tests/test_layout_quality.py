@@ -29,9 +29,9 @@ class TestNormalization:
         """visualization_builder must not keep a second copy of the transform."""
         import inspect
 
-        from app.logic import visualization_builder
+        from app.logic.visualization_builder import builder
 
-        source = inspect.getsource(visualization_builder)
+        source = inspect.getsource(builder)
         assert "normalize_like_renderer" in source
         assert "TARGET_EXTENT" not in source
 

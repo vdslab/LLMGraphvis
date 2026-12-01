@@ -40,17 +40,17 @@ class GraphMLParser:
         # 1. Parse into NetworkX Graph
         try:
             G = nx.read_graphml(io.BytesIO(content_bytes))
-        except Exception as e:
-            raise ValueError(f"Failed to parse GraphML structure: {e}")
+        except (ET.ParseError, nx.NetworkXError, ValueError, KeyError) as e:
+            raise ValueError(f"Failed to parse GraphML structure: {e}") from e
 
         # 2. Extract Descriptions via XML
         try:
             root = ET.fromstring(content)
-            return self._extract_metadata(root, G)
-        except Exception as e:
+        except ET.ParseError as e:
             logger.warning(f"Failed to extract descriptions from GraphML XML: {e}")
             # Return graph without extra metadata if XML parsing fails but NX succeeded
             return ParsedGraphData(graph=G)
+        return self._extract_metadata(root, G)
 
     def _extract_metadata(self, root: ET.Element, G: nx.Graph) -> ParsedGraphData:
         data = ParsedGraphData(graph=G)
@@ -109,9 +109,3 @@ class GraphMLParser:
                     data.edge_messages[(u, v)] = d
 
         return data
-
-
-def parse_graphml_content(content: str) -> ParsedGraphData:
-    """Helper to parse content string using GraphMLParser."""
-    parser = GraphMLParser()
-    return parser.parse(content)

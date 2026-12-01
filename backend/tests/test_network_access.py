@@ -1,4 +1,4 @@
-from app.services.network_service import NetworkService
+from app.services import network_access
 from common import models
 
 
@@ -14,7 +14,7 @@ def test_verify_network_access_direct_ownership(db):
     db.commit()
 
     # Test
-    allowed = NetworkService.verify_network_access(network.id, user.id, db)
+    allowed = network_access.verify_network_access(network.id, user.id, db)
     assert allowed is True
 
 
@@ -32,7 +32,7 @@ def test_verify_network_access_denied(db):
     db.commit()
 
     # Test
-    allowed = NetworkService.verify_network_access(network.id, user.id, db)
+    allowed = network_access.verify_network_access(network.id, user.id, db)
     assert allowed is False
 
 
@@ -56,7 +56,7 @@ def test_verify_network_access_subgraph(db):
 
     # Test
     # Access to child should be allowed because user has access to parent (via chat 100)
-    allowed = NetworkService.verify_network_access(child_net.id, user.id, db)
+    allowed = network_access.verify_network_access(child_net.id, user.id, db)
     assert allowed is True
 
 
@@ -82,7 +82,7 @@ def test_verify_network_access_subgraph_nested(db):
     db.commit()
 
     # Test
-    allowed = NetworkService.verify_network_access(c_net.id, user.id, db)
+    allowed = network_access.verify_network_access(c_net.id, user.id, db)
     assert allowed is True
 
 
@@ -106,7 +106,7 @@ def test_verify_network_access_subgraph_denied(db):
     db.commit()
 
     # Test
-    allowed = NetworkService.verify_network_access(child_net.id, user.id, db)
+    allowed = network_access.verify_network_access(child_net.id, user.id, db)
     assert allowed is False
 
 
@@ -129,19 +129,19 @@ def _tree_with_chat_on_subgraph(db):
 
 def test_chat_on_subgraph_still_owns_root_and_siblings(db):
     _tree_with_chat_on_subgraph(db)
-    assert NetworkService.verify_network_access(10, 1, db) is True
-    assert NetworkService.verify_network_access(12, 1, db) is True
+    assert network_access.verify_network_access(10, 1, db) is True
+    assert network_access.verify_network_access(12, 1, db) is True
 
 
 def test_chat_on_subgraph_does_not_grant_other_trees(db):
     _tree_with_chat_on_subgraph(db)
-    assert NetworkService.verify_network_access(20, 1, db) is False
-    assert NetworkService.verify_network_access(10, 2, db) is False
+    assert network_access.verify_network_access(20, 1, db) is False
+    assert network_access.verify_network_access(10, 2, db) is False
 
 
 def test_missing_network_is_denied(db):
     _tree_with_chat_on_subgraph(db)
-    assert NetworkService.verify_network_access(999, 1, db) is False
+    assert network_access.verify_network_access(999, 1, db) is False
 
 
 def test_parent_cycle_is_denied_not_looped(db):
@@ -156,5 +156,5 @@ def test_parent_cycle_is_denied_not_looped(db):
     db.get(models.Network, 30).parent_network_id = 31
     db.add(models.Chat(id=100, user_id=1, network_id=30, name="Chat"))
     db.commit()
-    assert NetworkService.root_network_id(31, db) is None
-    assert NetworkService.verify_network_access(31, 1, db) is False
+    assert network_access.root_network_id(31, db) is None
+    assert network_access.verify_network_access(31, 1, db) is False

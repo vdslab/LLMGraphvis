@@ -2,6 +2,7 @@ import datetime
 import itertools
 from collections import defaultdict
 
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.logic.parsing.graphml_parser import GraphMLParser
@@ -22,8 +23,6 @@ def chunked_iterable(iterable, size):
 
 
 def parse_and_save_graphml(network_id: int, graphml_content: str, db: Session):
-    from sqlalchemy.dialects.postgresql import insert
-
     # 1. Parse using dedicated parser
     parser = GraphMLParser()
     try:

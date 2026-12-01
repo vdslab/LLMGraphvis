@@ -498,6 +498,15 @@ a:hover {
 .workspace-separator:focus-visible { outline: 3px solid var(--md-sys-color-primary); outline-offset: -3px; }
 .network-workspace:has(.workspace-separator:active) { user-select: none; }
 
+/* Chat list rows (ChatList.jsx): hover and the rename button are CSS, not
+   mouse handlers, so keyboard focus reveals the button too. */
+.chat-list__item { background-color: transparent; }
+.chat-list__item:hover { background-color: var(--md-sys-color-surface-container); }
+.chat-list__item.is-active { background-color: var(--md-sys-color-secondary-container); }
+.chat-list__edit { opacity: 0; }
+.chat-list__item:hover .chat-list__edit,
+.chat-list__edit:focus-visible { opacity: 1; }
+
 @media (max-width: 760px) {
   .app-header { padding-inline: 0.75rem !important; gap: 0.5rem; }
   .app-nav, .app-username { display: none !important; }

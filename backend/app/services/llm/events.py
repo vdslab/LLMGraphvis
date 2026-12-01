@@ -40,6 +40,10 @@ class Broadcaster:
         if queue in self._subscribers:
             self._subscribers.remove(queue)
 
+    def is_idle_since(self, cutoff: float) -> bool:
+        """No subscriber, and no activity since the monotonic time `cutoff`."""
+        return not self._subscribers and self.last_activity < cutoff
+
     async def put(self, event: dict):
         """Broadcast event to all subscribers."""
         self.last_activity = time.monotonic()
@@ -47,28 +51,19 @@ class Broadcaster:
             self._pending.append(event)
             return
 
-        # Create tasks for putting to all queues to avoid blocking
         for queue in self._subscribers:
             await queue.put(event)
 
 
 def _prune_idle_broadcasters():
-    now = time.monotonic()
-    for chat_id in list(event_broadcasters):
-        broadcaster = event_broadcasters[chat_id]
-        if (
-            not broadcaster._subscribers
-            and now - broadcaster.last_activity > IDLE_EVICTION_SECONDS
-        ):
+    cutoff = time.monotonic() - IDLE_EVICTION_SECONDS
+    for chat_id, broadcaster in list(event_broadcasters.items()):
+        if broadcaster.is_idle_since(cutoff):
             del event_broadcasters[chat_id]
 
 
 async def get_event_queue(chat_id: int) -> Broadcaster:
-    """Returns a Broadcaster object.
-
-    Maintains compatibility with code calling queue.put()
-    because Broadcaster has a put() method.
-    """
+    """The chat's broadcaster; producers `await queue.put(event)` on it."""
     _prune_idle_broadcasters()
     if chat_id not in event_broadcasters:
         event_broadcasters[chat_id] = Broadcaster()

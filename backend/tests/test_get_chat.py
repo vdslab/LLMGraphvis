@@ -2,9 +2,9 @@
 
 import pytest
 
-from app.api.v1.endpoints import chat as chat_endpoint
 from app.api.v1.endpoints.auth import get_current_user
 from app.main import app
+from app.services import network_service
 from common import models
 
 
@@ -24,20 +24,21 @@ def _create_chat(db, with_node: bool):
 
 
 @pytest.fixture
-def tool_calls(monkeypatch):
-    calls = []
+def drawing_requests(monkeypatch):
+    """Network ids drawn over REST. An MCP drawing tool returns only a receipt."""
+    requests = []
 
-    async def execute_tool(name, arguments, session=None):
-        calls.append((name, arguments))
+    async def build_visualization(network_id, with_quality=True):
+        requests.append(network_id)
         return {"nodes": [], "links": []}
 
-    monkeypatch.setattr(chat_endpoint.mcp_client, "execute_tool", execute_tool)
-    return calls
+    monkeypatch.setattr(network_service, "build_visualization", build_visualization)
+    return requests
 
 
 @pytest.mark.asyncio
 async def test_chat_before_upload_has_no_network_and_asks_nothing(
-    async_client, db, tool_calls
+    async_client, db, drawing_requests
 ):
     chat = _create_chat(db, with_node=False)
 
@@ -45,12 +46,12 @@ async def test_chat_before_upload_has_no_network_and_asks_nothing(
 
     assert response.status_code == 200
     assert response.json()["network"] is None
-    assert tool_calls == []
+    assert drawing_requests == []
 
 
 @pytest.mark.asyncio
 async def test_chat_with_data_but_no_saved_state_is_generated(
-    async_client, db, tool_calls
+    async_client, db, drawing_requests
 ):
     chat = _create_chat(db, with_node=True)
 
@@ -58,4 +59,19 @@ async def test_chat_with_data_but_no_saved_state_is_generated(
 
     assert response.status_code == 200
     assert response.json()["network"] == {"nodes": [], "links": []}
-    assert tool_calls == [("visualization_generate", {"network_id": chat.network_id})]
+    assert drawing_requests == [chat.network_id]
+
+
+@pytest.mark.asyncio
+async def test_chat_whose_drawing_fails_still_opens(async_client, db, monkeypatch):
+    chat = _create_chat(db, with_node=True)
+
+    async def failing(network_id, with_quality=True):
+        raise network_service.NetworkPipelineError("networkx-api unreachable")
+
+    monkeypatch.setattr(network_service, "build_visualization", failing)
+
+    response = await async_client.get(f"/chat/{chat.id}")
+
+    assert response.status_code == 200
+    assert response.json()["network"] is None

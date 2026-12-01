@@ -6,15 +6,23 @@ parameters, their auto-tuning, what a weight means to it, any preparation it
 needs) is declared with that layout in `logic/layouts/`.
 """
 
+import hashlib
 import json
 import math
 
 import numpy as np
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.logging import get_logger
 from common import models
 
+from .attributes import (
+    bulk_save_node_attributes,
+    get_cached_attribute,
+    is_cache_valid,
+    update_attribute_cache_metadata,
+)
 from .layouts import (
     REMOVE_OVERLAP,
     WeightRole,
@@ -23,8 +31,13 @@ from .layouts import (
     param_keys,
     resolve_weight,
 )
+from .layouts.force_directed import fa2_settles
 from .layouts.profile import profile_graph
 from .layouts.weights import normalize_strength
+from .utils.cache import compute_graph_state_hash
+from .utils.graph_builder import build_graph_from_db
+from .utils.node_ids import db_ids_by_node_id
+from .visualization_builder import display_node_sizes
 
 logger = get_logger(__name__)
 
@@ -63,7 +76,6 @@ def _digest_param(value):
     JSON -> float round trip still compares equal, which would otherwise cause a
     spurious cache miss on every warm-started call.
     """
-    import hashlib
 
     def canonical(v):
         if isinstance(v, float):
@@ -91,8 +103,6 @@ def load_layout_positions(network_id: int, layout_name: str, db: Session) -> dic
     live as the float node attributes `{layout_name}_x` / `{layout_name}_y`
     (see the save path at the bottom of calculate_layout).
     """
-    from sqlalchemy import text
-
     rows = db.execute(
         text(
             """
@@ -188,8 +198,6 @@ def build_layout_graph(spec, network_id: int, db: Session, requested_weight=None
         spec, requested_weight, network_id, db
     )
 
-    from .utils.graph_builder import build_graph_from_db
-
     G = build_graph_from_db(network_id, db, weight_attribute=weight_attribute)
     normalized_by = None
     if weight_attribute and spec.weight_role is WeightRole.STRENGTH:
@@ -227,12 +235,7 @@ def calculate_layout(
     )
 
     # Need node_map for saving results (str_id -> db_id)
-    nodes_query = (
-        db.query(models.Node.id, models.Node.node_id)
-        .filter(models.Node.network_id == network_id)
-        .all()
-    )
-    node_map = {row.node_id: row.id for row in nodes_query}
+    node_map = db_ids_by_node_id(db, network_id)
 
     profile = profile_graph(G, weight_attribute)
     params, tuning_notes = spec.tuned(G, profile)
@@ -294,9 +297,6 @@ def calculate_layout(
     params.update(sanitized_overrides)
 
     # --- Cache check ---
-    from .attributes import get_cached_attribute, is_cache_valid
-    from .utils.cache import compute_graph_state_hash
-
     dependencies = tuple(
         (scope, name)
         for scope, name in (
@@ -326,8 +326,6 @@ def calculate_layout(
     if params.get(REMOVE_OVERLAP):
         # How far nodes are pushed apart depends on how large they are drawn, so
         # a new size encoding must not reuse a layout separated for the old one.
-        from .visualization_builder import display_node_sizes
-
         drawn_sizes = display_node_sizes(db, network_id)
         effective_params["overlap_sizes"] = _digest_param(drawn_sizes)
 
@@ -380,8 +378,6 @@ def calculate_layout(
             data_map_x[db_node_id] = float(x)
             data_map_y[db_node_id] = float(y)
 
-    from .attributes import bulk_save_node_attributes, update_attribute_cache_metadata
-
     # Save X
     bulk_save_node_attributes(network_id, f"{layout_name}_x", "float", data_map_x, db)
 
@@ -411,19 +407,12 @@ def calculate_layout(
         derived_from=derived_from,
     )
 
-    # Record which layout the network was last drawn with.
-    from sqlalchemy import text
-
-    try:
-        db.execute(
-            text("UPDATE networks SET last_layout_name = :algo WHERE id = :nid"),
-            {"algo": layout_name, "nid": network_id},
-        )
-        db.commit()
-    except Exception as e:
-        db.rollback()
-        logger.warning(f"Failed to update last_layout_name: {e}")
-        # non-critical, proceed
+    # Record which layout the network was last drawn with: the next drawing
+    # reads its coordinates from this name.
+    db.query(models.Network).filter(models.Network.id == network_id).update(
+        {models.Network.last_layout_name: layout_name}, synchronize_session="fetch"
+    )
+    db.commit()
 
     return {**result, "cached": False}
 
@@ -434,8 +423,6 @@ def initial_layout_name(node_count: int) -> str:
     ForceAtlas2, unless its default run is too short to settle at this size:
     then spring, which settles in similar time (ADR 0047).
     """
-    from .layouts.force_directed import fa2_settles
-
     return "forceatlas2" if fa2_settles(node_count) else "spring"
 
 

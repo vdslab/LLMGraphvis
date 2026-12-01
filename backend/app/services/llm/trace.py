@@ -53,7 +53,7 @@ def clip_value(value: Any, limit: int = VALUE_LIMIT) -> Any:
     """A JSON-safe value, replaced by a clipped string when it is too large."""
     try:
         encoded = json.dumps(value, ensure_ascii=False, default=str)
-    except Exception:
+    except (TypeError, ValueError):  # Mixed-type keys, or a circular value.
         return clip(repr(value), limit)
     if len(encoded) <= limit:
         return json.loads(encoded)

@@ -48,4 +48,4 @@ REST 経路は、上限を 50MB としている。経路によって上限が違
 - アップロードの上限は、受付と networkx-api の 50MB に統一される。
 - MCP ツールの `network_import_graphml` は会話用に残す。その経路では 4 MiB の上限が残る。
 - 実装：`networkx-api/app/api/v1/endpoints/networks.py`、`visualization.py`、
-  `backend/app/services/network_service.py`、`chat_service.handle_upload_background`。
+  `backend/app/services/network_service.py`、`upload_service.handle_upload_background`（当時は `chat_service`）。

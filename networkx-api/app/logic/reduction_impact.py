@@ -8,14 +8,18 @@ depends on the question, so this module only measures and names the losses;
 the skill `network-reduction` says which ones each kind of question tolerates.
 """
 
-from typing import Any, Dict, Hashable, Iterable, List, Set
+from typing import Any, Dict, Hashable, Iterable, Set
 
 import networkx as nx
 from sqlalchemy.orm import Session
 
+from app.core.logging import get_logger
 from app.logic.attribute_semantics import ROLE_COMMUNITY
 from app.logic.attributes import load_node_attribute_values
+from app.logic.utils.graph_builder import build_graph_from_db, components_of
 from common import models
+
+logger = get_logger(__name__)
 
 # A group is checked only if it holds at least this share of the network and
 # this many nodes; smaller ones are slivers whose loss tells little.
@@ -81,12 +85,6 @@ def structural_groups(G: nx.Graph, network_id: int, db: Session) -> Groups:
     return Groups({str(i): set(c) for i, c in enumerate(parts)}, LOUVAIN_SOURCE)
 
 
-def _components(G: nx.Graph) -> List[Set[Hashable]]:
-    if G.is_directed():
-        return list(nx.weakly_connected_components(G))
-    return list(nx.connected_components(G))
-
-
 def assess(G: nx.Graph, keep: Iterable[Hashable], groups: Groups) -> Dict[str, Any]:
     """Measure what keeping only `keep` (and the edges among it) loses."""
     keep = set(keep) & set(G)
@@ -96,10 +94,10 @@ def assess(G: nx.Graph, keep: Iterable[Hashable], groups: Groups) -> Dict[str, A
     # Pieces the reduction creates: kept pieces beyond the original components
     # they came from. Isolating a node counts as one.
     component_of = {}
-    for i, component in enumerate(_components(G)):
+    for i, component in enumerate(components_of(G)):
         for node in component:
             component_of[node] = i
-    pieces = _components(sub)
+    pieces = components_of(sub)
     touched = {component_of[node] for node in keep}
     new_pieces = len(pieces) - len(touched)
     isolated = sum(1 for v in keep if sub.degree(v) == 0 and G.degree(v) > 0)
@@ -157,7 +155,7 @@ def assess_backbone(
     G: nx.Graph, connected_parts: int, isolated_nodes: int
 ) -> Dict[str, Any]:
     """The fragmentation check for an edge backbone, which keeps every node."""
-    new_pieces = connected_parts - len(_components(G))
+    new_pieces = connected_parts - len(components_of(G))
     issues = [FRAGMENTS] if new_pieces > max(1, FRAGMENT_SHARE * len(G)) else []
     return {"new_pieces": max(0, new_pieces), "issues": issues}
 
@@ -173,6 +171,12 @@ def describe_extraction(
     try:
         impact = assess_extraction(source_network_id, kept_network_id, db)
     except Exception:  # noqa: BLE001 - see docstring
+        logger.warning(
+            "Could not assess extraction %s -> %s",
+            source_network_id,
+            kept_network_id,
+            exc_info=True,
+        )
         return ""
     return " " + describe(impact)
 
@@ -181,8 +185,6 @@ def assess_extraction(
     source_network_id: int, kept_network_id: int, db: Session
 ) -> Dict[str, Any]:
     """What a child network created by a reduction lost against its source."""
-    from app.logic.utils.graph_builder import build_graph_from_db
-
     G = build_graph_from_db(source_network_id, db)
     kept = [
         row.node_id

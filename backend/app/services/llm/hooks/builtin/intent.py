@@ -20,7 +20,6 @@ deliberately broad, and only one nudge is granted per turn.
 """
 
 import re
-from typing import Optional
 
 from app.core.logging import get_logger
 
@@ -130,12 +129,35 @@ def detect_stalled_intent(text: str) -> bool:
 MAX_CONTINUATIONS = 1
 
 
+def _continuations_spent(ctx: HookContext) -> bool:
+    """Whether this turn has already had its one extra round."""
+    return ctx.turn_state.get("continuations_granted", 0) >= MAX_CONTINUATIONS
+
+
+# A numbered candidate at the start of a line: "1. ", "**2) ", "3．".
+_NUMBERED_CANDIDATE = re.compile(r"(?m)^\s*(?:\*\*)?\d+[.)．、]\s*\S")
+# An explicit invitation to pick one of them.
+_CHOICE_INVITATION = re.compile(
+    r"選んで|選択してください|教えてください|"
+    r"(?:どれ|どちら)[^。！？\n?]{0,80}(?:[?？]|(?:ます|です|でしょう)か)|"
+    r"\bchoose\b|\b(?:would|do)\s+you\s+prefer\b|"
+    r"\bwhich\b[^.?!\n]{0,80}\?|\blet\s+me\s+know\s+which\b",
+    re.IGNORECASE,
+)
+
+
+def _offers_a_choice(text: str) -> bool:
+    """Two or more numbered candidates and an invitation to choose."""
+    candidates = _NUMBERED_CANDIDATE.findall(text)
+    return len(candidates) >= 2 and _CHOICE_INVITATION.search(text) is not None
+
+
 @hook(HookEvent.NO_TOOL_CALLS, priority=10, name="nudge_stalled_intent")
 def nudge_stalled_intent(ctx: HookContext) -> None:
     """The model announced an action but called no tool: ask it to follow through."""
     if ctx.turn_state.get("tools_run", 0) > 0:
         return
-    if ctx.turn_state.get("continuations_granted", 0) >= MAX_CONTINUATIONS:
+    if _continuations_spent(ctx):
         return
     if not detect_stalled_intent(ctx.assistant_text):
         return
@@ -154,14 +176,14 @@ def nudge_stalled_intent(ctx: HookContext) -> None:
 
 
 @hook(HookEvent.NO_TOOL_CALLS, priority=20, name="force_final_summary")
-def force_final_summary(ctx: HookContext) -> Optional[None]:
+def force_final_summary(ctx: HookContext) -> None:
     """Tools ran but the model said nothing: make it report before the turn ends."""
-    if ctx.turn_state.get("continuations_granted", 0) >= MAX_CONTINUATIONS:
-        return None
+    if _continuations_spent(ctx):
+        return
     if ctx.turn_state.get("tools_run", 0) <= 0:
-        return None
+        return
     if ctx.assistant_text.strip():
-        return None
+        return
 
     logger.info("Tools executed but no final text produced — requesting summary")
     ctx.request_continuation(
@@ -176,7 +198,6 @@ def force_final_summary(ctx: HookContext) -> Optional[None]:
             else "I have executed the tools."
         ),
     )
-    return None
 
 
 @hook(HookEvent.NO_TOOL_CALLS, priority=5, name="nudge_choice_ui")
@@ -194,19 +215,10 @@ def nudge_choice_ui(ctx: HookContext) -> None:
     """
     if ctx.turn_state.get("input_request"):
         return
-    if ctx.turn_state.get("continuations_granted", 0) >= MAX_CONTINUATIONS:
+    if _continuations_spent(ctx):
         return
     text = ctx.assistant_text or ""
-    candidates = re.findall(r"(?m)^\s*(?:\*\*)?\d+[.)．、]\s*\S", text)
-    invitation = re.search(
-        r"選んで|選択してください|教えてください|"
-        r"(?:どれ|どちら)[^。！？\n?]{0,80}(?:[?？]|(?:ます|です|でしょう)か)|"
-        r"\bchoose\b|\b(?:would|do)\s+you\s+prefer\b|"
-        r"\bwhich\b[^.?!\n]{0,80}\?|\blet\s+me\s+know\s+which\b",
-        text,
-        re.IGNORECASE,
-    )
-    if len(candidates) < 2 or not invitation:
+    if not _offers_a_choice(text):
         return
     ctx.request_continuation(
         prompt=(
@@ -239,7 +251,7 @@ def nudge_textual_tool_calls(ctx: HookContext) -> None:
     names = ctx.turn_state.get("textual_tool_calls") or []
     if not names:
         return
-    if ctx.turn_state.get("continuations_granted", 0) >= MAX_CONTINUATIONS:
+    if _continuations_spent(ctx):
         return
     listed = ", ".join(dict.fromkeys(names))
     logger.info(f"Tool calls written as text ({listed}) — requesting continuation")
@@ -265,7 +277,7 @@ def retry_empty_response(ctx: HookContext) -> None:
     """
     if ctx.assistant_text.strip() or ctx.thought_text.strip():
         return
-    if ctx.turn_state.get("continuations_granted", 0) >= MAX_CONTINUATIONS:
+    if _continuations_spent(ctx):
         return
     ctx.request_continuation(
         prompt=(

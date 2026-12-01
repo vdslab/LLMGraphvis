@@ -12,15 +12,13 @@ from mcp.shared.exceptions import MCPError
 from mcp.types import CONNECTION_CLOSED
 
 from app.core.logging import get_logger
+from app.core.networkx_api import NETWORKX_API_URL
 
 from .providers.types import ToolDefinition
 from .tool_schema import provider_safe_schema
 
 logger = get_logger(__name__)
 
-# NetworkX API Configuration (networkx-api serves on port 8001; see
-# networkx-api/Dockerfile)
-NETWORKX_API_URL = os.getenv("NETWORKX_API_URL") or "http://networkx-api:8001"
 MCP_ENDPOINT = f"{NETWORKX_API_URL.rstrip('/')}/mcp/"
 
 
@@ -83,6 +81,37 @@ def _truncate_args_for_log(arguments: dict) -> dict:
     return log_args
 
 
+# MCP protocol operations offered to the model as tools; `_execute_internal`
+# answers them itself instead of calling the server's tool of that name.
+_PROTOCOL_TOOLS = (
+    ToolDefinition(
+        name="read_resource",
+        description="Reads a resource from the MCP server using its URI.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "uri": {
+                    "type": "string",
+                    "description": (
+                        "The URI of the resource to read "
+                        "(e.g., network://1/attributes/nodes)"
+                    ),
+                }
+            },
+            "required": ["uri"],
+        },
+    ),
+    ToolDefinition(
+        name="list_resources",
+        description="Lists all available resources on the MCP server.",
+        parameters={
+            "type": "object",
+            "properties": {},
+        },
+    ),
+)
+
+
 async def get_tools() -> list[ToolDefinition]:
     """Discover the NetworkXAPI MCP server's tools.
 
@@ -95,46 +124,14 @@ async def get_tools() -> list[ToolDefinition]:
         return _tools_cache
 
     async with session_scope() as session:
-        # List tools from the MCP server
         result = await session.list_tools()
-        tools = result.tools
 
-        tool_list: list[ToolDefinition] = []
-        for tool in tools:
-            tool_list.append(_mcp_to_tool_definition(tool))
-
-        # Add client-side MCP protocol tools
-        tool_list.extend(
-            [
-                ToolDefinition(
-                    name="read_resource",
-                    description="Reads a resource from the MCP server using its URI.",
-                    parameters={
-                        "type": "object",
-                        "properties": {
-                            "uri": {
-                                "type": "string",
-                                "description": "The URI of the resource to read (e.g., network://1/attributes/nodes)",
-                            }
-                        },
-                        "required": ["uri"],
-                    },
-                ),
-                ToolDefinition(
-                    name="list_resources",
-                    description="Lists all available resources on the MCP server.",
-                    parameters={
-                        "type": "object",
-                        "properties": {},
-                    },
-                ),
-            ]
-        )
-
-        _tools_cache = tool_list
-        _tools_cache_at = time.monotonic()
-        logger.info(f"Discovered {len(tool_list)} MCP tools")
-        return tool_list
+    tool_list = [_mcp_to_tool_definition(tool) for tool in result.tools]
+    tool_list.extend(_PROTOCOL_TOOLS)
+    _tools_cache = tool_list
+    _tools_cache_at = time.monotonic()
+    logger.info(f"Discovered {len(tool_list)} MCP tools")
+    return tool_list
 
 
 def _mcp_to_tool_definition(mcp_tool) -> ToolDefinition:
@@ -162,8 +159,8 @@ async def session_scope():
         async with session_scope() as session:
              await session.call_tool(...)
     """
+    timeout = httpx2.Timeout(CALL_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS)
     try:
-        timeout = httpx2.Timeout(CALL_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS)
         async with httpx2.AsyncClient(timeout=timeout) as client:
             async with streamable_http_client(MCP_ENDPOINT, http_client=client) as (
                 read,
@@ -173,7 +170,7 @@ async def session_scope():
                     async with asyncio.timeout(CONNECT_TIMEOUT_SECONDS):
                         await session.initialize()
                     yield session
-    except Exception as e:
+    except Exception as e:  # Logged and re-raised, unwrapped from its task group.
         _log_exception_details(e, "MCP Session connection")
         raise _unwrap_exception(e) from e
 
@@ -288,21 +285,17 @@ class ResilientSession:
 
 
 def _unwrap_exception(e: BaseException) -> BaseException:
-    """Unwraps an ExceptionGroup if it contains only a single exception."""
-    try:
-        if isinstance(e, BaseExceptionGroup):
-            if len(e.exceptions) == 1:
-                return _unwrap_exception(e.exceptions[0])
-    except NameError:
-        pass  # Pre-3.11
+    """The single exception inside a (nested) one-member exception group."""
+    if isinstance(e, BaseExceptionGroup) and len(e.exceptions) == 1:
+        return _unwrap_exception(e.exceptions[0])
     return e
 
 
 async def execute_tool(tool_name: str, arguments: dict, session: ClientSession = None):
-    """Executes a tool on the NetworkXAPI MCP Server.
+    """Run a tool on networkx-api's MCP server and return its parsed result.
 
-    If 'session' is provided, it uses the existing session.
-    Otherwise, it creates a transient session (old behavior).
+    Uses `session` when given (a `ResilientSession` reconnects around a
+    dropped connection); otherwise opens a session for this one call.
     """
     logger.info(
         f"Executing tool: {tool_name} with arguments: "
@@ -318,8 +311,6 @@ async def execute_tool(tool_name: str, arguments: dict, session: ClientSession =
                 )
             if session:
                 return await _execute_internal(session, tool_name, arguments)
-
-            # Transient session
             async with session_scope() as new_session:
                 return await _execute_internal(new_session, tool_name, arguments)
     except TimeoutError as e:
@@ -330,74 +321,74 @@ async def execute_tool(tool_name: str, arguments: dict, session: ClientSession =
         raise ToolTimeoutError(tool_name, CALL_TIMEOUT_SECONDS) from e
 
 
+def _parse_json_text(text: str) -> dict:
+    """A JSON body as a dict: a list is wrapped as `{"result": [...]}`.
+
+    Raises json.JSONDecodeError for text that is not JSON.
+    """
+    parsed = json.loads(text)
+    if isinstance(parsed, list):
+        return {"result": parsed}
+    return parsed
+
+
+async def _read_resource_as_tool(session: ClientSession, uri: str) -> dict:
+    """The `read_resource` protocol tool: a resource's first content item."""
+    result = await session.read_resource(uri)
+    content_item = result.contents[0]
+    mime = getattr(content_item, "mime_type", None) or "text/plain"
+    if "application/json" in mime:
+        try:
+            return _parse_json_text(content_item.text)
+        except json.JSONDecodeError:
+            return {"content": content_item.text, "error": "Invalid JSON"}
+    return {"content": content_item.text}
+
+
+async def _list_resources_as_tool(session: ClientSession) -> dict:
+    """The `list_resources` protocol tool."""
+    result = await session.list_resources()
+    return {
+        "resources": [
+            {
+                "uri": r.uri,
+                "name": r.name,
+                "description": r.description,
+                "mimeType": r.mime_type,
+            }
+            for r in result.resources
+        ]
+    }
+
+
+async def _call_server_tool(
+    session: ClientSession, tool_name: str, arguments: dict
+) -> dict:
+    result = await session.call_tool(tool_name, arguments)
+    if result.is_error:
+        raise RuntimeError(f"Tool execution failed: {result.content}")
+    # Tools answer in text content, normally one JSON document.
+    output_text = "".join(
+        content.text for content in result.content if content.type == "text"
+    )
+    try:
+        return _parse_json_text(output_text)
+    except json.JSONDecodeError:
+        return {"content": output_text}
+
+
 async def _execute_internal(session: ClientSession, tool_name: str, arguments: dict):
     try:
-        # Handle client-side tools
-        # Handle client-side tools
         if tool_name == "read_resource":
-            uri = arguments.get("uri")
-            result = await session.read_resource(uri)
-            # Inspect the first content item (assuming single file for now)
-            content_item = result.contents[0]
-
-            # naive mimeType check
-            mime = getattr(content_item, "mime_type", None) or "text/plain"
-
-            if "application/json" in mime:
-                try:
-                    parsed_result = json.loads(content_item.text)
-                    if isinstance(parsed_result, list):
-                        return {"result": parsed_result}
-                    return parsed_result
-                except json.JSONDecodeError:
-                    # Fallback to text if JSON parse fails despite mimeType
-                    return {"content": content_item.text, "error": "Invalid JSON"}
-
-            # Default: Return as text wrapped in dict
-            return {"content": content_item.text}
-
+            return await _read_resource_as_tool(session, arguments.get("uri"))
         if tool_name == "list_resources":
-            result = await session.list_resources()
-            # Convert Resource objects to dicts
-            resources = [
-                {
-                    "uri": r.uri,
-                    "name": r.name,
-                    "description": r.description,
-                    "mimeType": r.mime_type,
-                }
-                for r in result.resources
-            ]
-            return {"resources": resources}
-
-        result = await session.call_tool(tool_name, arguments)
-
-        if result.is_error:
-            raise RuntimeError(f"Tool execution failed: {result.content}")
-
-        # MCP returns a list of content (TextContent, ImageContent, etc.)
-        # For our use case, we mostly expect simplified text/JSON back.
-        # We'll join text content.
-        output_text = ""
-        for content in result.content:
-            if content.type == "text":
-                output_text += content.text
-
-        # Try parsing as JSON if possible, otherwise return string
-        try:
-            parsed_result = json.loads(output_text)
-            if isinstance(parsed_result, list):
-                return {"result": parsed_result}
-            return parsed_result
-        except json.JSONDecodeError:
-            return {"content": output_text}
-
-    except Exception as e:
+            return await _list_resources_as_tool(session)
+        return await _call_server_tool(session, tool_name, arguments)
+    except Exception as e:  # Logged and re-raised, unwrapped from its task group.
         _log_exception_details(
             e,
             f"executing tool {tool_name} with args {_truncate_args_for_log(arguments)}",
         )
-        logger.exception(f"Tool execution raised: {tool_name}")
         raise _unwrap_exception(e) from e
 
 
@@ -417,6 +408,8 @@ async def get_resource(uri: str, session: ClientSession = None) -> dict | list:
         async with session_scope() as session:
             return await _read_resource_internal(session, uri)
     except Exception as e:
+        # Callers read {} as "could not be read" (`context._failed`), which is
+        # how an unreadable resource is told apart from an empty one.
         _log_exception_details(e, f"reading resource {uri}")
         return {}
 
@@ -444,26 +437,13 @@ async def _read_resource_internal(session: ClientSession, uri: str) -> dict | li
         return {}
 
 
-def _log_exception_details(e: BaseException, context: str):
-    """Helper to log exception details, unwrapping ExceptionGroup if present."""
-    # Python 3.11+ ExceptionGroup / BaseExceptionGroup handling
-    is_group = False
-    try:
-        if isinstance(
-            e, BaseExceptionGroup
-        ):  # Checks for ExceptionGroup too as it inherits
-            is_group = True
-    except NameError:
-        pass  # Pre-3.11 environment
-
-    if is_group:
-        logger.error(f"TaskGroup/ExceptionGroup error in {context}: {e}")
-        if hasattr(e, "exceptions"):
-            for i, sub_exc in enumerate(e.exceptions):
-                logger.error(
-                    f"  Sub-exception {i + 1}: {type(sub_exc).__name__}: {sub_exc}"
-                )
-                if "connection" in str(sub_exc).lower():
-                    logger.error(f"  -> Likely connection issue in {context}")
-    else:
+def _log_exception_details(e: BaseException, context: str) -> None:
+    """Log `e`, listing each member of an exception group on its own line."""
+    if not isinstance(e, BaseExceptionGroup):
         logger.error(f"Error in {context}: {e}")
+        return
+    logger.error(f"TaskGroup/ExceptionGroup error in {context}: {e}")
+    for i, sub_exc in enumerate(e.exceptions):
+        logger.error(f"  Sub-exception {i + 1}: {type(sub_exc).__name__}: {sub_exc}")
+        if "connection" in str(sub_exc).lower():
+            logger.error(f"  -> Likely connection issue in {context}")

@@ -9,9 +9,7 @@ network (a one-shot `viewport`, an `encoding_note`) still reaches the canvas.
 
 from typing import Any, Dict, Optional
 
-from app.core.logging import get_logger
-
-logger = get_logger(__name__)
+from app.services import network_service
 
 # Receipt keys that describe the rows rather than belong to the drawing.
 _RECEIPT_ONLY = ("rendered", "node_count", "link_count")
@@ -34,8 +32,6 @@ def is_drawing(result: Any) -> bool:
 
 async def fetch(network_id: int, with_quality: bool = True) -> Dict[str, Any]:
     """The network as drawn from its saved style. Raises on failure."""
-    from app.services import network_service
-
     return await network_service.build_visualization(
         network_id, with_quality=with_quality
     )

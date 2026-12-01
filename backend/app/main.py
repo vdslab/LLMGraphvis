@@ -16,7 +16,6 @@ logger = get_logger(__name__)
 # Database schema is managed exclusively by Alembic (see backend/alembic/),
 # which runs via `alembic upgrade head` before this app starts (see
 # docker-compose.yml / backend/Dockerfile). Do not create tables here.
-# Base.metadata.create_all(bind=engine)
 
 # Create FastAPI app with Swagger UI configuration
 app = FastAPI(

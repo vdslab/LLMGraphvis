@@ -20,6 +20,7 @@ The rules, in dispatch order:
 from typing import Any, Dict, Optional
 
 from app.core.logging import get_logger
+from app.services import network_service
 from common import models
 
 from ... import drawing, emitters
@@ -63,7 +64,7 @@ async def _render(ctx: HookContext, network_id: int) -> Optional[Dict[str, Any]]
     """
     try:
         vis_data = await drawing.fetch(network_id)
-    except Exception as e:
+    except network_service.NetworkPipelineError as e:
         logger.error(f"Auto-visualization failed for network {network_id}: {e}")
         return None
 
@@ -81,7 +82,7 @@ async def _drawn_by_tool(ctx: HookContext) -> Optional[Dict[str, Any]]:
     """
     try:
         return await drawing.resolve(ctx.result)
-    except Exception as e:
+    except network_service.NetworkPipelineError as e:
         logger.error(f"Fetching the drawing after {ctx.tool_name} failed: {e}")
         return None
 

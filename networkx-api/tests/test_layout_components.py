@@ -127,8 +127,6 @@ class TestSpring:
     @pytest.mark.parametrize("prefer", ["short", "full"])
     def test_large_part_keeps_the_better_scored_run(self, monkeypatch, prefer):
         """Long strands want a short run, dense parts the full one (ADR 0041)."""
-        from app.logic import layout_quality
-
         runs = []
         real = nx.spring_layout
 
@@ -146,7 +144,7 @@ class TestSpring:
             return Report(0.0 if is_short == (prefer == "short") else 1.0)
 
         monkeypatch.setattr(force_directed.nx, "spring_layout", spy)
-        monkeypatch.setattr(layout_quality, "evaluate", fake_evaluate)
+        monkeypatch.setattr(force_directed, "evaluate", fake_evaluate)
         H = nx.cycle_graph(force_directed._SPRING_ENERGY_FROM)
         got = force_directed._spring_part(
             H, {"iterations": 60, "seed": 1}, H.number_of_nodes()

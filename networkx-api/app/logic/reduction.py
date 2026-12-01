@@ -22,7 +22,7 @@ from app.logic.attributes import load_node_attribute_values
 from app.logic.backbone import suggest_backbones
 from app.logic.layouts.force_directed import fa2_budget_floor_nodes
 from app.logic.reduction_impact import assess, assess_backbone, structural_groups
-from app.logic.utils.graph_builder import build_graph_from_db
+from app.logic.utils.graph_builder import build_graph_from_db, components_of
 from common import models
 
 # Default size to aim for, as a share of the "large" threshold. Half of it is
@@ -95,14 +95,8 @@ def _size(G: nx.Graph, nodes) -> Dict[str, int]:
     return {"nodes": sub.number_of_nodes(), "edges": sub.number_of_edges()}
 
 
-def _components(G: nx.Graph):
-    if G.is_directed():
-        return list(nx.weakly_connected_components(G))
-    return list(nx.connected_components(G))
-
-
 def _largest_component(G, network_id, target) -> Optional[Dict[str, Any]]:
-    components = _components(G)
+    components = components_of(G)
     if len(components) < 2:
         return None
     largest = max(components, key=len)

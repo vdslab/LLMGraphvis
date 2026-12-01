@@ -1,7 +1,9 @@
 import { useRef, useState, useEffect, useCallback } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { ArrowDown } from 'lucide-react';
 import { useChatStore } from '../stores/chatStore';
 import { useNetworkStore } from '../stores/networkStore';
+import { useNetworkImport } from '../hooks/useNetworkImport';
 import UsageBadge from './UsageBadge';
 import ModelSelector from './ModelSelector';
 import ChatMessage from './chat/ChatMessage';
@@ -27,13 +29,24 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
     thinkingMessage,
     progressSteps,
     runningTool,
-    uploadNetwork,
     chatId,
-  } = useChatStore();
-  const { nodes } = useNetworkStore();
+  } = useChatStore(useShallow((state) => ({
+    messages: state.messages,
+    sendMessage: state.sendMessage,
+    retryMessage: state.retryMessage,
+    releaseHeld: state.releaseHeld,
+    discardHeld: state.discardHeld,
+    isLoading: state.isLoading,
+    thinkingMessage: state.thinkingMessage,
+    progressSteps: state.progressSteps,
+    runningTool: state.runningTool,
+    chatId: state.chatId,
+  })));
+  const nodes = useNetworkStore((state) => state.nodes);
+  // Replacing the network from the composer's attach button.
+  const { fileInputRef, handleFileUpload } = useNetworkImport(chatId, isLoading);
 
   const [input, setInput] = useState('');
-  const fileInputRef = useRef(null);
   const scrollRef = useRef(null);
   const isAtBottomRef = useRef(true);
   const [showJump, setShowJump] = useState(false);
@@ -96,18 +109,6 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
     setActiveView('conversation');
     onMessageSent?.();
     sendMessage(content, answering ? { input_request_id: interaction.data.id } : null);
-  };
-
-  const handleFileUpload = async (event) => {
-    const file = event.target.files[0];
-    if (!file) return;
-    try {
-      await uploadNetwork(chatId, file);
-    } catch (error) {
-      console.error('Upload failed:', error);
-    } finally {
-      event.target.value = '';
-    }
   };
 
   const queuedCount = messages.filter((m) => m.status === 'queued').length;

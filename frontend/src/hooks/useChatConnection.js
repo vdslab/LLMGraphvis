@@ -97,9 +97,8 @@ export const useChatConnection = (id, isAuthenticated) => {
             // A generated title spent tokens that are now stored.
             useChatStore.getState().refreshUsage();
         },
-        system_message: (data) => {
-            console.log("System:", data);
-        },
+        // Informational only; nothing in the UI shows it.
+        system_message: () => {},
         // Not named `error`: EventSource also routes a server event of that
         // name to onerror, which would show a lost connection that never clears.
         agent_error: (data) => {
@@ -122,7 +121,6 @@ export const useChatConnection = (id, isAuthenticated) => {
                 console.warn('Failed to resync messages:', e);
             });
         },
-        onError: (e) => console.log("SSE Connect Error (Hook):", e)
     });
 
     return { isConnected, sseError };

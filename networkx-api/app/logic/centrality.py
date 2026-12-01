@@ -15,6 +15,8 @@ from .attributes import (
     update_attribute_cache_metadata,
 )
 from .utils.cache import compute_graph_state_hash
+from .utils.graph_builder import build_graph_from_db
+from .utils.node_ids import db_ids_by_node_id
 
 logger = get_logger(__name__)
 
@@ -97,8 +99,6 @@ def calculate_centrality(
     # Passing the name through means a weight other than the imported `weight`
     # column resolves to that edge attribute instead of silently producing an
     # unweighted graph.
-    from .utils.graph_builder import build_graph_from_db
-
     G = build_graph_from_db(network_id, db, weight_attribute=weight)
 
     for name, vector in (
@@ -125,12 +125,7 @@ def calculate_centrality(
             )
 
     # Results are saved by database id: node_id (string) -> db id.
-    nodes = (
-        db.query(models.Node.id, models.Node.node_id)
-        .filter(models.Node.network_id == network_id)
-        .all()
-    )
-    node_map = {n.node_id: n.id for n in nodes}
+    node_map = db_ids_by_node_id(db, network_id)
 
     # Calculate Centrality
     if centrality_type in ("degree", "in_degree", "out_degree"):
