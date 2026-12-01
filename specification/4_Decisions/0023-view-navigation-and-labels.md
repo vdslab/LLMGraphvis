@@ -55,5 +55,5 @@
 - 描画データのノードに `highlighted`、`show_label`、エッジに `highlighted`、
   `opacity` が載る。フロントエンドはエッジの `opacity` を尊重する。
 - `viewport` は `{mode, node_ids, padding, nonce}` で、`nonce` が変わったときだけ適用する。
-- 実装: `networkx-api/app/mcp/tools/visualization/`、`logic/visualization_builder.py`、
+- 実装: `networkx-api/app/mcp/tools/visualization/`、`logic/visualization_builder/`、
   `frontend/src/components/NetworkGraph.jsx`、Skill `view-navigation`。
