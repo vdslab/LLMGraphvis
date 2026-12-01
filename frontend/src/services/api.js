@@ -135,6 +135,16 @@ export const getSampleNetworks = () => api.get('/chat/samples');
 export const loadSampleNetwork = (chatId, sampleId) =>
   api.post(`/chat/${chatId}/samples/${sampleId}`);
 
+// Persisted interactions: an ask_user question and a parameter tuning panel
+export const getInputRequest = (chatId, requestId) =>
+  api.get(`/chat/${chatId}/inputs/${requestId}`);
+
+export const getParameterTuning = (chatId, tuningId) =>
+  api.get(`/chat/${chatId}/tunings/${tuningId}`);
+
+export const applyParameterTuning = (chatId, tuningId, values) =>
+  api.post(`/chat/${chatId}/tunings/${tuningId}/apply`, { values });
+
 // Token usage and estimated cost of every LLM task in a chat
 export const getChatUsage = (chatId) => api.get(`/chat/${chatId}/usage`);
 
