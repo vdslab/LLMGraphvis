@@ -4,7 +4,8 @@ import ChatList from '../components/ChatList';
 import { Plus, Sparkles, ArrowRight } from 'lucide-react';
 
 const HomePage = () => {
-  const { isAuthenticated, user } = useAuthStore();
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const user = useAuthStore((state) => state.user);
 
   return (
     <div
