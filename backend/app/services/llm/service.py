@@ -1,4 +1,3 @@
-import json
 from typing import Any, List, Tuple
 
 from sqlalchemy.orm import Session
@@ -14,13 +13,9 @@ logger = get_logger(__name__)
 
 
 def _format_exception_message(e: BaseException) -> str:
-    try:
-        if isinstance(e, BaseExceptionGroup):
-            msgs = [_format_exception_message(exc) for exc in e.exceptions]
-            return "; ".join(msgs)
-    except NameError:
-        pass
-    return f"{type(e).__name__}: {str(e)}"
+    if isinstance(e, BaseExceptionGroup):
+        return "; ".join(_format_exception_message(exc) for exc in e.exceptions)
+    return f"{type(e).__name__}: {e}"
 
 
 def _error_reply(e: BaseException) -> str:
@@ -30,7 +25,7 @@ def _error_reply(e: BaseException) -> str:
     next to a repr of the whole response body; the card shows the former and
     keeps the latter as folded detail.
     """
-    if hasattr(e, "exceptions"):  # an exception group: list its members
+    if isinstance(e, BaseExceptionGroup):
         return markup.error_block("Error", _format_exception_message(e))
     code = getattr(e, "code", None) or getattr(e, "status_code", None)
     status = getattr(e, "status", None)
@@ -57,35 +52,23 @@ async def process_chat(
     agent = None
 
     try:
-        # 1. Setup Context
         chat = db.query(models.Chat).filter(models.Chat.id == chat_id).first()
         if not chat:
             raise ValueError("Chat not found")
         network_id = chat.network_id
 
-        # Build base history
         chat_history = history.build_history(chat_id, user_message, db)
 
-        # --- Context Injection ---
         # The summary is appended to the system prompt (see engine.process_turn)
         # so the agent always knows the current network's contents, regardless
-        # of what the user asked.
-        context_summary = ""
-        network_large = False
-        try:
-            context_summary, network_large = await context.build_turn_context(
-                network_id
-            )
-            if context_summary:
-                logger.info("Injected Context Summary into System Prompt")
-        except Exception as e:
-            logger.warning(f"Failed to build context summary: {e}")
+        # of what the user asked. Empty when the network cannot be read.
+        context_summary, network_large = await context.build_turn_context(network_id)
 
         # Tell the UI the turn has started. This is our status line, not the
         # model's reasoning, so it goes out as `progress` — see emitters.py.
         await emitters.emit_progress(queue, "Analyzing your request")
 
-        # 2. Delegate to GraphVisAgent, honoring the chat's pin, else the user's default
+        # The chat's pinned model, else the user's default.
         provider_name, model_name = provider_factory.resolve_chat_model(chat)
         agent = engine.GraphVisAgent(
             db, provider_name=provider_name, model_name=model_name
@@ -112,7 +95,7 @@ async def process_chat(
 
     except Exception as e:
         logger.exception(f"Error in process_chat: {e}")
-        await queue.put({"event": "agent_error", "data": json.dumps(str(e))})
+        await emitters.emit_agent_error(queue, e)
 
         error_reply = _error_reply(e)
         # Tokens spent before the failure were still billed.
