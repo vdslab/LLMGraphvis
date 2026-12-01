@@ -136,6 +136,118 @@ def format_answer(value):
     return str(value)
 
 
+# Keys of one field, as a model sometimes flattens them into the arguments.
+_FIELD_KEYS = frozenset(
+    {
+        "id",
+        "label",
+        "kind",
+        "options",
+        "allow_other",
+        "minimum",
+        "maximum",
+        "step",
+        "title",
+    }
+)
+_FIELD_ID = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+_TAG = re.compile(r"<[^>]+>")
+
+
+def _parse_fields_string(raw: str):
+    """The JSON list or object inside a `fields` string, or None if there is none.
+
+    The JSON may be wrapped in leaked XML tags; the first bracketed span is
+    tried before the tag-stripped whole.
+    """
+    cleaned = raw.strip()
+    parsed = None
+    match = re.search(r"(\[[\s\S]*\]|\{[\s\S]*\})", cleaned)
+    if match:
+        try:
+            parsed = json.loads(match.group(1))
+        except json.JSONDecodeError:
+            parsed = None
+    if parsed is None:
+        stripped = _TAG.sub("", cleaned).strip()
+        if stripped.startswith(("[", "{")):
+            try:
+                parsed = json.loads(stripped)
+            except json.JSONDecodeError:
+                parsed = None
+    if isinstance(parsed, list):
+        return parsed
+    if isinstance(parsed, dict):
+        return [parsed]
+    return None
+
+
+def _lift_flattened_field(arguments: dict, raw_fields) -> dict:
+    """Move field keys out of `arguments` (in place) into one field.
+
+    A `fields` string that is not JSON may be the field's id, tags aside.
+    """
+    field = {key: arguments.pop(key) for key in list(arguments) if key in _FIELD_KEYS}
+    if "id" not in field and isinstance(raw_fields, str):
+        candidate_id = _TAG.sub("", raw_fields).strip()
+        if candidate_id and _FIELD_ID.fullmatch(candidate_id):
+            field["id"] = candidate_id
+    field.setdefault("id", "goal")
+    return field
+
+
+def _strip_tags(item):
+    """A field with leaked XML tags removed from its string values."""
+    if not isinstance(item, dict):
+        return item
+    return {
+        key: _TAG.sub("", value).strip()
+        if isinstance(value, str) and "<" in value and ">" in value
+        else value
+        for key, value in item.items()
+    }
+
+
+def _is_single_option_select(field) -> bool:
+    return (
+        isinstance(field, dict)
+        and field.get("kind") == "select"
+        and isinstance(field.get("options"), list)
+        and len(field["options"]) == 1
+        and isinstance(field["options"][0], str)
+    )
+
+
+def _has_japanese(text: str) -> bool:
+    return any("\u3040" <= c <= "\u30ff" or "\u4e00" <= c <= "\u9fff" for c in text)
+
+
+def _merge_single_option_selects(fields: list, question: str):
+    """One select holding every field's option, or None with fewer than two."""
+    options = []
+    for field in fields:
+        option = field["options"][0].strip()
+        if option and option not in options:
+            options.append(option)
+    if len(options) < 2:
+        return None
+
+    # "goal_1", "goal_2", ... were meant as one field called "goal".
+    primary_id = str(fields[0].get("id", "goal"))
+    base, _, suffix = primary_id.rpartition("_")
+    field_id = base if base and suffix.isdigit() else primary_id
+    if not field_id or not field_id[0].isalpha():
+        field_id = "goal"
+
+    return {
+        "id": field_id,
+        "kind": "select",
+        "label": "分析目的" if _has_japanese(question) else "Analysis goal",
+        "options": options,
+        "allow_other": any(f.get("allow_other", True) is not False for f in fields),
+    }
+
+
 class InputForm(BaseModel):
     model_config = ConfigDict(extra="forbid")
     question: str = Field(
@@ -173,80 +285,18 @@ class InputForm(BaseModel):
 
         normalized = dict(value)
         raw_fields = normalized.get("fields")
-
-        # Case 1: `fields` is a string
         if isinstance(raw_fields, str):
-            cleaned = raw_fields.strip()
-            parsed = None
-            match = re.search(r"(\[[\s\S]*\]|\{[\s\S]*\})", cleaned)
-            if match:
-                try:
-                    parsed = json.loads(match.group(1))
-                except Exception:
-                    parsed = None
-            if parsed is None:
-                stripped = re.sub(r"<[^>]+>", "", cleaned).strip()
-                if stripped.startswith("[") or stripped.startswith("{"):
-                    try:
-                        parsed = json.loads(stripped)
-                    except Exception:
-                        parsed = None
-
-            if isinstance(parsed, list):
-                raw_fields = parsed
-                normalized["fields"] = raw_fields
-            elif isinstance(parsed, dict):
-                raw_fields = [parsed]
-                normalized["fields"] = raw_fields
-
-        # Case 2: `fields` is a dict
-        if isinstance(raw_fields, dict):
-            raw_fields = [raw_fields]
-            normalized["fields"] = raw_fields
-
-        # Case 3: Field keys are flattened at the top level
-        field_keys = {
-            "id",
-            "label",
-            "kind",
-            "options",
-            "allow_other",
-            "minimum",
-            "maximum",
-            "step",
-            "title",
-        }
-        has_flattened_attrs = any(k in normalized for k in ("kind", "options", "label"))
-        if not isinstance(normalized.get("fields"), list) and has_flattened_attrs:
-            extracted_field = {}
-            for k in list(normalized.keys()):
-                if k in field_keys:
-                    extracted_field[k] = normalized.pop(k)
-            if "id" not in extracted_field:
-                if isinstance(raw_fields, str):
-                    candidate_id = re.sub(r"<[^>]+>", "", raw_fields).strip()
-                    if candidate_id and re.fullmatch(
-                        r"^[a-z][a-z0-9_]{0,39}$", candidate_id
-                    ):
-                        extracted_field["id"] = candidate_id
-                if "id" not in extracted_field:
-                    extracted_field["id"] = "goal"
-            normalized["fields"] = [extracted_field]
-
-        # Case 4: Clean up any residual XML tags inside field dictionaries
+            parsed = _parse_fields_string(raw_fields)
+            if parsed is not None:
+                normalized["fields"] = parsed
+        if isinstance(normalized.get("fields"), dict):
+            normalized["fields"] = [normalized["fields"]]
+        if not isinstance(normalized.get("fields"), list) and any(
+            key in normalized for key in ("kind", "options", "label")
+        ):
+            normalized["fields"] = [_lift_flattened_field(normalized, raw_fields)]
         if isinstance(normalized.get("fields"), list):
-            cleaned_list = []
-            for item in normalized["fields"]:
-                if isinstance(item, dict):
-                    clean_item = dict(item)
-                    for k, v in clean_item.items():
-                        if isinstance(v, str) and ("<" in v and ">" in v):
-                            clean_item[k] = re.sub(r"<[^>]+>", "", v).strip()
-                    cleaned_list.append(clean_item)
-                else:
-                    cleaned_list.append(item)
-            normalized["fields"] = cleaned_list
-
+            normalized["fields"] = [_strip_tags(item) for item in normalized["fields"]]
         return normalized
 
     @model_validator(mode="before")
@@ -267,57 +317,14 @@ class InputForm(BaseModel):
         raw_fields = value.get("fields")
         if not isinstance(raw_fields, list) or len(raw_fields) < 2:
             return value
-
-        is_split_select = all(
-            isinstance(f, dict)
-            and f.get("kind") == "select"
-            and isinstance(f.get("options"), list)
-            and len(f.get("options")) == 1
-            and isinstance(f.get("options")[0], str)
-            for f in raw_fields
-        )
-        if not is_split_select:
+        if not all(_is_single_option_select(f) for f in raw_fields):
             return value
-
-        merged_options = []
-        for f in raw_fields:
-            opt = f["options"][0].strip()
-            if opt and opt not in merged_options:
-                merged_options.append(opt)
-
-        if len(merged_options) >= 2:
-            question = str(value.get("question", ""))
-            has_japanese = any(
-                "\u3040" <= c <= "\u30ff" or "\u4e00" <= c <= "\u9fff" for c in question
-            )
-            default_label = "分析目的" if has_japanese else "Analysis goal"
-
-            primary_id = str(raw_fields[0].get("id", "goal"))
-            clean_id = (
-                primary_id.rsplit("_", 1)[0]
-                if "_" in primary_id and primary_id.rsplit("_", 1)[1].isdigit()
-                else primary_id
-            )
-            if not clean_id or not clean_id[0].isalpha():
-                clean_id = "goal"
-
-            allow_other = any(
-                f.get("allow_other", True) is not False for f in raw_fields
-            )
-
-            normalized = dict(value)
-            normalized["fields"] = [
-                {
-                    "id": clean_id,
-                    "kind": "select",
-                    "label": default_label,
-                    "options": merged_options,
-                    "allow_other": allow_other,
-                }
-            ]
-            return normalized
-
-        return value
+        merged = _merge_single_option_selects(
+            raw_fields, str(value.get("question", ""))
+        )
+        if merged is None:
+            return value
+        return {**value, "fields": [merged]}
 
     @model_validator(mode="after")
     def unique_fields(self):

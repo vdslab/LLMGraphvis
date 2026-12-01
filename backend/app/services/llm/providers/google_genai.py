@@ -32,31 +32,26 @@ logger = get_logger(__name__)
 load_dotenv()
 
 
+# A tuple, not a set: `code` may be any object, hashable or not.
+_RETRYABLE_CODES = (429, 500, 502, 503, 504)
+_RETRYABLE_STATUSES = frozenset(
+    {"RESOURCE_EXHAUSTED", "INTERNAL", "UNAVAILABLE", "DEADLINE_EXCEEDED"}
+)
+_RETRYABLE_PHRASES = (
+    "resource exhausted",
+    "internal server error",
+    "service unavailable",
+)
+
+
 def _is_retryable_error(exception) -> bool:
-    try:
-        code = getattr(exception, "code", None)
-        status = getattr(exception, "status", None)
-        retryable_codes = [429, 500, 502, 503, 504]
-        if code in retryable_codes:
-            return True
-        retryable_statuses = [
-            "RESOURCE_EXHAUSTED",
-            "INTERNAL",
-            "UNAVAILABLE",
-            "DEADLINE_EXCEEDED",
-        ]
-        if str(status) in retryable_statuses:
-            return True
-        msg = str(exception).lower()
-        if (
-            "resource exhausted" in msg
-            or "internal server error" in msg
-            or "service unavailable" in msg
-        ):
-            return True
-    except Exception:
-        pass
-    return False
+    """Whether a Gemini API error is worth retrying: overload or a server fault."""
+    if getattr(exception, "code", None) in _RETRYABLE_CODES:
+        return True
+    if str(getattr(exception, "status", None)) in _RETRYABLE_STATUSES:
+        return True
+    message = str(exception).lower()
+    return any(phrase in message for phrase in _RETRYABLE_PHRASES)
 
 
 DEFAULT_VERTEX_LOCATION = "global"

@@ -108,23 +108,19 @@ class GraphVisAgent:
         function_calls: List[FunctionCallData] = []
         usage = UsageData()
 
-        try:
-            async for chunk in stream:
-                if chunk.thought:
-                    thought_content += chunk.thought
-                    await self._emit_thinking_chunk(queue, chunk.thought)
-                if chunk.text:
-                    text_content += chunk.text
-                    await self._emit_message_chunk(queue, chunk.text)
-                if chunk.function_calls:
-                    function_calls.extend(chunk.function_calls)
-                if chunk.usage:
-                    # A single generate() call typically yields usage once, at the end,
-                    # but sum defensively in case a provider yields it more than once.
-                    usage.add(chunk.usage)
-        except Exception as e:
-            logger.error(f"Error consuming stream: {e}")
-            raise
+        async for chunk in stream:
+            if chunk.thought:
+                thought_content += chunk.thought
+                await self._emit_thinking_chunk(queue, chunk.thought)
+            if chunk.text:
+                text_content += chunk.text
+                await self._emit_message_chunk(queue, chunk.text)
+            if chunk.function_calls:
+                function_calls.extend(chunk.function_calls)
+            if chunk.usage:
+                # A single generate() call typically yields usage once, at the end,
+                # but sum defensively in case a provider yields it more than once.
+                usage.add(chunk.usage)
 
         return text_content, thought_content, function_calls, usage
 
