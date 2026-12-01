@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.logging import get_logger
 from common import models
 
+from ..utils.node_ids import node_ids_by_db_id
 from .definitions import get_cached_attribute, get_or_create_attribute
 from .tables import (
     EDGE_TABLES,
@@ -209,11 +210,7 @@ def load_node_attribute_values(
     if attr is None:
         return {}
 
-    node_ids = dict(
-        db.query(models.Node.id, models.Node.node_id)
-        .filter(models.Node.network_id == network_id)
-        .all()
-    )
+    node_ids = node_ids_by_db_id(db, network_id)
     values = fetch_attribute_values(
         db,
         models.NodeAttributeValue,

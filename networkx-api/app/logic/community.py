@@ -14,6 +14,7 @@ from .attributes import (
 )
 from .utils.cache import compute_graph_state_hash
 from .utils.graph_builder import build_graph_from_db
+from .utils.node_ids import db_ids_by_node_id
 
 logger = get_logger(__name__)
 
@@ -88,8 +89,7 @@ def calculate_community(
     )
 
     G = build_graph_from_db(network_id, db, weight_attribute=parameters.get("weight"))
-    nodes = db.query(models.Node).filter(models.Node.network_id == network_id).all()
-    node_map = {node.node_id: node.id for node in nodes}
+    node_map = db_ids_by_node_id(db, network_id)
 
     partition = function(G, **parameters)
 

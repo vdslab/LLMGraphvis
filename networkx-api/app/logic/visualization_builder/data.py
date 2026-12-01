@@ -97,12 +97,3 @@ def _fetch_attribute_table(
         db, value_model, float_value_model, text_value_model, list(attr_map.values())
     )
     return attr_map, values
-
-
-def node_ids_by_db_id(db: Session, network_id: int) -> Dict[int, str]:
-    """``{node db id: node_id}`` for every node of the network."""
-    return dict(
-        db.query(models.Node.id, models.Node.node_id)
-        .filter(models.Node.network_id == network_id)
-        .all()
-    )

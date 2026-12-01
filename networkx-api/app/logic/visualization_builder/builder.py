@@ -8,10 +8,11 @@ from app.logic.common_utils import calculate_smart_edge_width, calculate_smart_n
 from app.logic.layout_quality import evaluate as evaluate_layout
 from app.logic.layout_quality import normalize_like_renderer
 from app.logic.style_service import StyleService
+from app.logic.utils.node_ids import db_ids_by_node_id, node_ids_by_db_id
 from app.logic.view_state import Highlight, label_flags
 from common import models
 
-from .data import fetch_edge_data, fetch_node_data, node_ids_by_db_id
+from .data import fetch_edge_data, fetch_node_data
 from .legend import build_legend
 from .state import DEFAULT_LAYOUT, STYLE_COLUMNS, get_network
 
@@ -138,12 +139,7 @@ class VisualizationBuilder:
         self.node_ids = node_ids_by_db_id(self.db, self.network_id)
 
         if self.focus_network_id:
-            self.focus_node_map = {
-                node_id: db_id
-                for db_id, node_id in node_ids_by_db_id(
-                    self.db, self.focus_network_id
-                ).items()
-            }
+            self.focus_node_map = db_ids_by_node_id(self.db, self.focus_network_id)
             if focus_node_attrs:
                 self.focus_node_attr_map, self.focus_node_values = fetch_node_data(
                     self.db, self.focus_network_id, focus_node_attrs
