@@ -2,7 +2,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.services import chat_service
+from app.services import turn_service, upload_service
 from app.services.llm.providers.types import UsageData
 
 
@@ -32,17 +32,14 @@ async def test_handle_process_background_success(db):
         ) as mock_get_queue:
             mock_get_queue.return_value = mock_queue
 
-            # Mock DB Session used inside service (it creates its own SessionLocal)
-            # We need to intercept SessionLocal to return our test 'db' or a mock
-            # BE CAREFUL: Service uses `database.SessionLocal()`.
-            # Ideally we patch `app.core.database.SessionLocal` to return a mock that commits.
+            # The service opens its own `database.SessionLocal()`.
 
             with patch("app.core.database.SessionLocal") as mock_session_cls:
                 mock_db_instance = MagicMock()
                 mock_session_cls.return_value = mock_db_instance
 
                 # Execute
-                await chat_service.handle_process_background(chat_id, user_message)
+                await turn_service.handle_process_background(chat_id, user_message)
 
                 # Verify
                 mock_process.assert_called_once()
@@ -103,7 +100,7 @@ async def test_handle_upload_background_success(db):
         mock_chat.network_id = initial_network_id
         mock_db.query.return_value.filter.return_value.first.return_value = mock_chat
 
-        await chat_service.handle_upload_background(
+        await upload_service.handle_upload_background(
             chat_id, initial_network_id, graphml
         )
 

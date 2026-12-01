@@ -1,5 +1,6 @@
 """Per-turn progressive disclosure for provider tool definitions."""
 
+import difflib
 import json
 import os
 import re
@@ -102,8 +103,6 @@ class ToolCatalog:
 
     def similar_names(self, query: str, limit: int = 5) -> list[str]:
         """Closest real tool names to `query`, for a search that found nothing."""
-        import difflib
-
         normalized = query.strip().lower().replace("-", "_").replace(" ", "_")
         candidates = [
             name for name in self._by_name if name not in DEPRECATED_TOOL_NAMES

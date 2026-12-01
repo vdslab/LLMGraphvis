@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List
 
 from fastapi import (
     APIRouter,
@@ -17,9 +17,16 @@ from app import schemas
 from app.api.v1.endpoints.auth import get_current_user
 from app.core import database
 from app.core.logging import get_logger
-from app.services import chat_service, network_service, sample_networks, usage_report
+from app.services import (
+    chat_service,
+    network_service,
+    sample_networks,
+    turn_service,
+    upload_service,
+    usage_report,
+)
 from app.services import llm as llm_service
-from app.services.llm import mcp_client
+from app.services.llm import inputs, tuning
 from app.services.llm.catalog import get_available_provider_catalog
 from common import models
 
@@ -29,27 +36,11 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 
 
 def verify_chat_ownership(chat_id: int, user_id: int, db: Session) -> models.Chat:
-    """Verify user owns the chat and return it."""
-    chat = (
-        db.query(models.Chat)
-        .filter(models.Chat.id == chat_id, models.Chat.user_id == user_id)
-        .first()
-    )
-
+    """The user's chat, or 404 whether it is missing or someone else's."""
+    chat = chat_service.get_owned_chat(db, chat_id, user_id)
     if not chat:
         raise HTTPException(status_code=404, detail="Chat not found or access denied")
-
     return chat
-
-
-def _network_has_nodes(db: Session, network_id: Optional[int]) -> bool:
-    """Whether any data has been imported into `network_id` yet."""
-    if network_id is None:
-        return False
-    return (
-        db.query(models.Node.id).filter(models.Node.network_id == network_id).first()
-        is not None
-    )
 
 
 @router.get("/providers", response_model=List[schemas.LlmProviderOption])
@@ -74,13 +65,7 @@ def list_chats(
     db: Session = Depends(database.get_db),
 ):
     """Get all chats for the current user."""
-    chats = (
-        db.query(models.Chat)
-        .filter(models.Chat.user_id == current_user.id)
-        .order_by(models.Chat.updated_at.desc())
-        .all()
-    )
-    return chats
+    return chat_service.list_chats(db, current_user.id)
 
 
 @router.get("/{chat_id}", response_model=schemas.ChatWithNetwork)
@@ -91,54 +76,7 @@ async def get_chat(
 ):
     """Get specific chat with network information."""
     chat = verify_chat_ownership(chat_id, current_user.id, db)
-
-    try:
-        # Try to get saved visualization state first
-        if chat.visualization_state:
-            logger.info(f"Returning saved visualization state for chat {chat_id}")
-            vis_data = chat.visualization_state
-        elif not _network_has_nodes(db, chat.network_id):
-            # A new chat whose file is not uploaded yet: there is nothing to
-            # draw, and asking networkx-api only fails for want of a layout.
-            vis_data = None
-        else:
-            logger.info(
-                f"No saved visualization for chat {chat_id}, generating default."
-            )
-            # Generate default visualization data
-            vis_data = await mcp_client.execute_tool(
-                "visualization_generate",
-                {"network_id": chat.network_id},
-            )
-
-        return {
-            "id": chat.id,
-            "name": chat.name,
-            "user_id": chat.user_id,
-            "network_id": chat.network_id,
-            "provider": chat.provider,
-            "model": chat.model,
-            "name_is_custom": chat.name_is_custom,
-            "created_at": chat.created_at,
-            "updated_at": chat.updated_at,
-            "network": vis_data,
-        }
-
-    except Exception as e:
-        logger.exception(f"Failed to fetch visualization for chat {chat_id}: {e}")
-        # Fallback to returning chat with empty network data if fails
-        return {
-            "id": chat.id,
-            "name": chat.name,
-            "user_id": chat.user_id,
-            "network_id": chat.network_id,
-            "provider": chat.provider,
-            "model": chat.model,
-            "name_is_custom": chat.name_is_custom,
-            "created_at": chat.created_at,
-            "updated_at": chat.updated_at,
-            "network": None,
-        }
+    return await chat_service.open_chat(db, chat)
 
 
 @router.get("/{chat_id}/messages", response_model=List[schemas.ChatMessage])
@@ -148,20 +86,8 @@ def get_messages(
     db: Session = Depends(database.get_db),
 ):
     """Get all messages for a specific chat."""
-    from sqlalchemy.orm import joinedload
-
-    # Verify ownership
     verify_chat_ownership(chat_id, current_user.id, db)
-
-    messages = (
-        db.query(models.ChatMessage)
-        .options(joinedload(models.ChatMessage.usage))
-        .filter(models.ChatMessage.chat_id == chat_id)
-        .order_by(models.ChatMessage.created_at.asc())
-        .all()
-    )
-
-    return messages
+    return chat_service.list_messages(db, chat_id)
 
 
 @router.get("/{chat_id}/usage", response_model=schemas.ChatUsageReport)
@@ -212,26 +138,9 @@ def create_chat(
     db: Session = Depends(database.get_db),
 ):
     logger.info(f"Creating new chat: {chat.name} for user {current_user.id}")
-    user_id = current_user.id
-
-    db_network = models.Network(name=f"{chat.name} Network")
-    db.add(db_network)
-    db.commit()
-    db.refresh(db_network)
-
-    # Create Chat
-    db_chat = models.Chat(
-        name=chat.name,
-        user_id=user_id,
-        network_id=db_network.id,
-        provider=chat.provider,
-        model=chat.model,
+    return chat_service.create_chat(
+        db, current_user.id, chat.name, provider=chat.provider, model=chat.model
     )
-    db.add(db_chat)
-    db.commit()
-    db.refresh(db_chat)
-
-    return db_chat
 
 
 MAX_UPLOAD_SIZE = 50 * 1024 * 1024  # 50MB
@@ -283,9 +192,8 @@ async def upload_network(
             detail="File does not look like a GraphML document.",
         )
 
-    # Start background task utilizing the Service Layer
     background_tasks.add_task(
-        chat_service.handle_upload_background,
+        upload_service.handle_upload_background,
         chat_id,
         chat.network_id,
         graphml_data,
@@ -310,7 +218,7 @@ async def load_sample_network(
         raise HTTPException(status_code=404, detail="Sample network not found")
 
     background_tasks.add_task(
-        chat_service.handle_upload_background,
+        upload_service.handle_upload_background,
         chat_id,
         chat.network_id,
         sample_networks.load_graphml(sample),
@@ -331,64 +239,22 @@ def process_message(
     db: Session = Depends(database.get_db),
 ):
     logger.info(f"Process message request received for chat_id={chat_id}")
-    # Verify chat exists and user owns it
     verify_chat_ownership(chat_id, current_user.id, db)
+    try:
+        accepted = chat_service.accept_message(db, chat_id, request)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if accepted is None:
+        return {"status": "already_accepted"}
 
-    from app.services.llm.inputs import accept_answer
-
-    chat = database.for_update(db, db.query(models.Chat).filter_by(id=chat_id)).one()
-    request_id = request.input_request_id
-    content = request.message.content
-    if request.parameter_tuning_id is not None:
-        # Confirming a tuning panel resumes its task like an answer does (ADR 0016).
-        from app.services.llm.tuning import confirm
-
-        try:
-            content = confirm(chat, db, request.parameter_tuning_id, content)
-        except LookupError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        if content is None:
-            db.commit()
-            return {"status": "already_accepted"}
-        resumed_from_input = True
-    else:
-        if request_id is None and request.input_values is None:
-            # A message that does not name the question is a new request, not an
-            # answer: it may have been written before the question arrived. The
-            # open question is retired so it cannot be answered later (ADR 0039).
-            db.query(models.AnalysisInput).filter_by(
-                chat_id=chat_id, status="pending"
-            ).update({"status": "superseded"})
-        if request_id is not None:
-            resumed_from_input = True
-            try:
-                content = accept_answer(
-                    chat, db, request_id, request.input_values, content
-                )
-            except LookupError as exc:
-                raise HTTPException(status_code=404, detail=str(exc)) from exc
-            except ValueError as exc:
-                raise HTTPException(status_code=409, detail=str(exc)) from exc
-            if content is None:
-                db.commit()
-                return {"status": "already_accepted"}
-        elif request.input_values is not None:
-            raise HTTPException(status_code=409, detail="No active question")
-        else:
-            resumed_from_input = False
-
-    db_message = models.ChatMessage(chat_id=chat_id, role="user", content=content)
-    db.add(db_message)
-    db.commit()
     background_tasks.add_task(
-        chat_service.handle_process_background,
+        turn_service.handle_process_background,
         chat_id,
-        content,
-        resumed_from_input,
+        accepted.content,
+        accepted.resumed_from_input,
     )
-
     return {"status": "accepted"}
 
 
@@ -420,19 +286,9 @@ def update_chat(
     logger.info(f"Updating chat {chat_id} with data: {chat_update}")
     chat = verify_chat_ownership(chat_id, current_user.id, db)
 
-    update_data = chat_update.model_dump(exclude_unset=True)
-    for field, value in update_data.items():
-        setattr(chat, field, value)
-
-    # A name the user typed is final: pin it so neither the upload-filename nor
-    # the LLM-generated title can overwrite it later.
-    if update_data.get("name"):
-        chat.name_is_custom = True
-
-    db.commit()
-    db.refresh(chat)
-
-    return chat
+    return chat_service.update_chat(
+        db, chat, chat_update.model_dump(exclude_unset=True)
+    )
 
 
 @router.get("/{chat_id}/inputs/{request_id}")
@@ -442,15 +298,11 @@ def get_analysis_input(
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(database.get_db),
 ):
-    from app.services.llm.inputs import serialize_request
-
     chat = verify_chat_ownership(chat_id, current_user.id, db)
-    request = (
-        db.query(models.AnalysisInput).filter_by(id=request_id, chat_id=chat_id).first()
-    )
+    request = chat_service.get_input_request(db, chat_id, request_id)
     if request is None:
         raise HTTPException(status_code=404, detail="Question not found")
-    return serialize_request(request, chat.network_id)
+    return inputs.serialize_request(request, chat.network_id)
 
 
 @router.get("/{chat_id}/tunings/{tuning_id}")
@@ -460,17 +312,11 @@ def get_parameter_tuning(
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(database.get_db),
 ):
-    from app.services.llm.tuning import serialize_tuning
-
     chat = verify_chat_ownership(chat_id, current_user.id, db)
-    row = (
-        db.query(models.ParameterTuning)
-        .filter_by(id=tuning_id, chat_id=chat_id)
-        .first()
-    )
+    row = chat_service.get_tuning(db, chat_id, tuning_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Tuning panel not found")
-    return serialize_tuning(row, chat.network_id)
+    return tuning.serialize_tuning(row, chat.network_id)
 
 
 @router.post("/{chat_id}/tunings/{tuning_id}/apply")
@@ -486,14 +332,8 @@ async def apply_parameter_tuning(
     No row lock is taken here: `tuning.apply` locks and commits around the
     pipeline itself, never across an await (ADR 0038).
     """
-    from app.services.llm import tuning
-
     chat = verify_chat_ownership(chat_id, current_user.id, db)
-    row = (
-        db.query(models.ParameterTuning)
-        .filter_by(id=tuning_id, chat_id=chat_id)
-        .first()
-    )
+    row = chat_service.get_tuning(db, chat_id, tuning_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Tuning panel not found")
     network_id = chat.network_id

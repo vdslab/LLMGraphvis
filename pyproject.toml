@@ -26,6 +26,9 @@ exclude = [
 
 # Same as Black. Google's guide says 80, but the codebase was written to 88.
 line-length = 88
+# The Docker images run 3.12 (mypy below agrees); without it ruff assumes
+# an older Python and flags builtins such as BaseExceptionGroup.
+target-version = "py312"
 
 [tool.ruff.lint]
 # pycodestyle (E, W), Pyflakes (F), isort (I), and the formatting half of

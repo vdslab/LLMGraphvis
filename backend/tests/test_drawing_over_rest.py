@@ -11,6 +11,7 @@ from app.services.llm.hooks.builtin.side_effects import (
 )
 from app.services.llm.hooks.types import HookContext, HookEvent
 from app.services.llm.observations import truncate_tool_result
+from app.services.network_service import NetworkPipelineError
 
 ROWS = {"nodes": [{"id": "a"}, {"id": "b"}], "links": [{"source": "a", "target": "b"}]}
 RECEIPT = {
@@ -92,7 +93,7 @@ async def test_hook_leaves_the_canvas_alone_when_the_fetch_fails():
     with patch(
         "app.services.network_service.build_visualization",
         new_callable=AsyncMock,
-        side_effect=RuntimeError("networkx-api unreachable"),
+        side_effect=NetworkPipelineError("networkx-api unreachable"),
     ):
         await on_visualization_payload(ctx)
 

@@ -60,7 +60,7 @@ async def test_select_sample_uses_the_upload_pipeline(async_client, db):
     _, chat = _create_chat(db)
 
     with patch(
-        "app.services.chat_service.handle_upload_background",
+        "app.services.upload_service.handle_upload_background",
         new_callable=AsyncMock,
     ) as handle_upload:
         response = await async_client.post(f"/chat/{chat.id}/samples/karate-club")

@@ -48,7 +48,7 @@ ATTRIBUTE_ARG_NAMES = (
 )
 
 
-def _attribute_arg(tool_name: str, args: Dict[str, Any]) -> Optional[str]:
+def attribute_arg(tool_name: str, args: Dict[str, Any]) -> Optional[str]:
     """Which argument of this call holds an attribute key, if any."""
     if tool_name not in NODE_ATTRIBUTE_TOOLS and tool_name not in EDGE_ATTRIBUTE_TOOLS:
         return None
@@ -120,7 +120,7 @@ def normalize_attribute_case(ctx: HookContext) -> Optional[ToolCallDecision]:
     something to guess at, and is left for `guard_attribute_exists` to reject
     with the real candidate list.
     """
-    arg_name = _attribute_arg(ctx.tool_name or "", ctx.args)
+    arg_name = attribute_arg(ctx.tool_name or "", ctx.args)
     if not arg_name:
         return None
 

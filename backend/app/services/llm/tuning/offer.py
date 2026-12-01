@@ -3,20 +3,12 @@
 import re
 from datetime import datetime, timezone
 
+from app.core.timeutil import as_utc
 from common import models
 
 from ..skills import registry as skill_registry
 from .forms import format_bounds, format_value
 from .scope import APPLY_TOOL, OFFER_TOOL, is_rendering_tool, is_tunable_tool
-
-
-def _utc(moment) -> datetime:
-    """Comparable UTC datetime; SQLite hands timezone-aware columns back naive."""
-    if isinstance(moment, str):
-        moment = datetime.fromisoformat(moment)
-    if moment.tzinfo is None:
-        return moment.replace(tzinfo=timezone.utc)
-    return moment.astimezone(timezone.utc)
 
 
 def offerable_pipeline(db, chat_id, network_id, user_text: str) -> list[str] | None:
@@ -129,7 +121,7 @@ def context_block(db, row) -> str:
         entry
         for entry in history
         if entry["source"] == "form"
-        and (row.reported_at is None or _utc(entry["at"]) > _utc(row.reported_at))
+        and (row.reported_at is None or as_utc(entry["at"]) > as_utc(row.reported_at))
     ]
     if unreported:
         changed = "; ".join(
