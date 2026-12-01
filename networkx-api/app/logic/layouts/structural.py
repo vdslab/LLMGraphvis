@@ -8,6 +8,7 @@ own business, so it lives here as its `prepare` step.
 
 import networkx as nx
 
+from ..attributes import load_node_attribute_values
 from .base import register
 
 
@@ -23,8 +24,6 @@ def _partition_value_matches(stored, requested):
 
 def prepare_bipartite(G, network_id, overrides, db):
     """Turn `partition_attribute` (+ optional `partition_value`) into `nodes`."""
-    from ..attributes import load_node_attribute_values
-
     partition_attr = overrides.pop("partition_attribute", None)
     partition_value = overrides.pop("partition_value", None)
 
@@ -74,8 +73,6 @@ def prepare_multipartite(G, network_id, overrides, db):
     build_graph_from_db loads no node attributes, so the attribute has to be
     fetched and set on the graph before networkx can see it.
     """
-    from ..attributes import load_node_attribute_values
-
     subset_attr = overrides.pop("subset_attribute", None)
 
     groups = overrides.get("subset_key")

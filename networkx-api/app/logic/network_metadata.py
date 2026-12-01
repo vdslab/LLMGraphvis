@@ -2,6 +2,8 @@ from typing import Any, Dict, List
 
 from sqlalchemy.orm import Session
 
+from app.logic import attributes, reduction
+from app.logic.utils.graph_builder import summarize_edge_weights
 from common import models
 
 
@@ -69,9 +71,6 @@ def get_network_structure(db: Session, network_id: int) -> Dict[str, Any]:
     # (see graph_builder.WEIGHT_COLUMN), so this is the only place a reader —
     # including the agent's system-prompt context — can learn that the network
     # is weighted at all.
-    from app.logic import reduction
-    from app.logic.utils.graph_builder import summarize_edge_weights
-
     return {
         "node_count": node_count,
         "edge_count": edge_count,
@@ -169,8 +168,6 @@ def _compact_listing(entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 def list_node_attributes(db: Session, network_id: int) -> List[Dict[str, Any]]:
     """Lists available node attributes."""
-    from app.logic import attributes
-
     stats = attributes.get_attribute_stats(
         network_id,
         models.NodeAttribute,
@@ -184,8 +181,6 @@ def list_node_attributes(db: Session, network_id: int) -> List[Dict[str, Any]]:
 
 def list_edge_attributes(db: Session, network_id: int) -> List[Dict[str, Any]]:
     """Lists available edge attributes."""
-    from app.logic import attributes
-
     stats = attributes.get_attribute_stats(
         network_id,
         models.EdgeAttribute,

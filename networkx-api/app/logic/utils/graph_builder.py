@@ -1,4 +1,4 @@
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Hashable, List, Optional, Set
 
 import networkx as nx
 from sqlalchemy import func
@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.core.logging import get_logger
 from common import models
+
+from .node_ids import node_ids_by_db_id
 
 logger = get_logger(__name__)
 
@@ -15,6 +17,13 @@ logger = get_logger(__name__)
 # shows no `weight` in the edge-attribute listing, and why this name has to be
 # special-cased everywhere weights are resolved.
 WEIGHT_COLUMN = "weight"
+
+
+def components_of(G: nx.Graph) -> List[Set[Hashable]]:
+    """Connected components; weakly connected ones for a directed graph."""
+    if G.is_directed():
+        return list(nx.weakly_connected_components(G))
+    return list(nx.connected_components(G))
 
 
 def summarize_edge_weights(network_id: int, db: Session) -> Dict[str, Any]:
@@ -158,17 +167,8 @@ def build_graph_from_db(
         raise ValueError(f"Network {network_id} not found")
     G = nx.DiGraph() if network.is_directed else nx.Graph()
 
-    # Only id (pk) and node_id (string id) are needed.
-    nodes_query = (
-        db.query(models.Node.id, models.Node.node_id)
-        .filter(models.Node.network_id == network_id)
-        .all()
-    )
-
-    id_map = {row.id: row.node_id for row in nodes_query}  # db_id -> str_id
-
-    for row in nodes_query:
-        G.add_node(row.node_id)
+    id_map = node_ids_by_db_id(db, network_id)
+    G.add_nodes_from(id_map.values())
 
     logger.info(f"GraphBuilder: Loaded {len(G.nodes)} nodes for Network {network_id}.")
 

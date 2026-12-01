@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 
 from common import models
 
+from .node_ids import node_ids_by_db_id
+
 
 def compute_graph_state_hash(
     network_id: int, db: Session, dependencies: tuple[tuple[str, str], ...] = ()
@@ -21,13 +23,7 @@ def compute_graph_state_hash(
         )
     )
 
-    # Build id_map (db pk -> node_id string) for edges
-    id_map = {
-        r.id: r.node_id
-        for r in db.query(models.Node.id, models.Node.node_id).filter(
-            models.Node.network_id == network_id
-        )
-    }
+    id_map = node_ids_by_db_id(db, network_id)
 
     edges = sorted(
         (e.id, id_map[e.source_node_id], id_map[e.target_node_id], e.weight)

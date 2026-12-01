@@ -73,7 +73,7 @@ ADR 0035 はアップロード（backend → networkx-api の入力）を REST �
 - 非推奨の `network_initialize` は描画データをそのまま返す。古い会話のために残して
   あるだけなので、変更しない。
 - 会話中の `network_import_graphml` には、MCP の入力側の上限が残る（ADR 0035）。
-- 実装：`networkx-api/app/logic/visualization_builder.py`、
+- 実装：`networkx-api/app/logic/visualization_builder/`、
   `networkx-api/app/mcp/tools/visualization/`、
   `networkx-api/app/api/v1/endpoints/visualization.py`、
   `backend/app/services/llm/drawing.py`、`hooks/builtin/side_effects.py`、
