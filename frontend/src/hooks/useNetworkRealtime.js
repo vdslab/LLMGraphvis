@@ -49,12 +49,10 @@ export const useNetworkRealtime = (url, { delay = 0, onMessage, onError, eventHa
     }
     failureCountRef.current = 0;
 
-    console.log(`Connecting to SSE: ${url}`);
     const es = new EventSource(url);
     eventSourceRef.current = es;
 
     es.onopen = () => {
-      console.log('SSE Connection Opened');
       failureCountRef.current = 0;
       setIsConnected(true);
       setError(null);
@@ -123,7 +121,6 @@ export const useNetworkRealtime = (url, { delay = 0, onMessage, onError, eventHa
     return () => {
       if (timeoutId) clearTimeout(timeoutId);
       if (eventSourceRef.current) {
-        console.log('Closing SSE Connection');
         eventSourceRef.current.close();
         setIsConnected(false);
       }

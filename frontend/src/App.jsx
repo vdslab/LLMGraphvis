@@ -9,28 +9,34 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 import Layout from './components/Layout';
 
 const ProtectedRoute = ({ children }) => {
-  const { isAuthenticated, isLoading } = useAuthStore();
-  
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const isLoading = useAuthStore((state) => state.isLoading);
+
   if (isLoading) return <div>Loading...</div>;
   if (!isAuthenticated) return <Navigate to="/login" />;
   
   return children;
 };
 
+const ERROR_BANNER_MS = 5000;
+
+// Shows the latest `api-error` event (dispatched by services/api).
 const ErrorBanner = () => {
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const handleError = (event) => {
-      console.log('API Error caught:', event.detail);
-      setError(event.detail);
-      // Auto-dismiss after 5 seconds
-      setTimeout(() => setError(null), 5000);
-    };
-
+    const handleError = (event) => setError(event.detail);
     window.addEventListener('api-error', handleError);
     return () => window.removeEventListener('api-error', handleError);
   }, []);
+
+  // Each error gets its full time on screen: the timer restarts with a new
+  // one instead of an earlier timer dismissing it early.
+  useEffect(() => {
+    if (!error) return undefined;
+    const timer = setTimeout(() => setError(null), ERROR_BANNER_MS);
+    return () => clearTimeout(timer);
+  }, [error]);
 
   if (!error) return null;
 

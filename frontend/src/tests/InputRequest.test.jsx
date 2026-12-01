@@ -5,7 +5,12 @@ import api from '../services/api';
 import { useChatStore } from '../stores/chatStore';
 import { useNetworkStore } from '../stores/networkStore';
 
-vi.mock('../services/api', () => ({ default: { get: vi.fn() }, getApiErrorMessage: (e) => e.message }));
+// The real request helpers, over a mocked HTTP client.
+vi.mock('../services/api', async (importOriginal) => {
+  const actual = await importOriginal();
+  Object.assign(actual.default, { get: vi.fn(), post: vi.fn() });
+  return actual;
+});
 vi.mock('../stores/chatStore');
 vi.mock('../stores/networkStore');
 const request = {
@@ -20,7 +25,7 @@ let sendMessage;
 beforeEach(() => {
   vi.clearAllMocks();
   sendMessage = vi.fn().mockResolvedValue(true);
-  useChatStore.mockReturnValue({ chatId: 1, isLoading: false, messages: [], sendMessage });
+  useChatStore.mockImplementation((selector) => selector({ chatId: 1, isLoading: false, messages: [], sendMessage }));
   useNetworkStore.mockImplementation((selector) => selector({ networkId: 1 }));
   api.get.mockResolvedValue({ data: request });
 });
@@ -132,4 +137,19 @@ it('writes the form chrome in the language of the question', async () => {
   expect(screen.getByText('チャットで直接返信することもできます。')).toBeInTheDocument();
   expect(screen.queryByText(/Other \(free text\)/)).not.toBeInTheDocument();
   expect(screen.queryByText('Continue')).not.toBeInTheDocument();
+});
+
+it('marks the free-text card of a multi-select as selected once checked', async () => {
+  const multi = {
+    ...request,
+    fields: [{ id: 'metrics', label: '比較する指標', kind: 'multiselect', options: ['次数', '媒介'] }],
+  };
+  api.get.mockResolvedValue({ data: multi });
+  render(<InputRequest request={multi} />);
+  const other = await screen.findByRole('checkbox', { name: 'その他（自由記述）' });
+  await waitFor(() => expect(other).toBeEnabled());
+
+  fireEvent.click(other);
+
+  expect(other.closest('label')).toHaveClass('is-selected');
 });

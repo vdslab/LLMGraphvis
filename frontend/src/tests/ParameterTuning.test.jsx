@@ -5,10 +5,12 @@ import api from '../services/api';
 import { useChatStore } from '../stores/chatStore';
 import { useNetworkStore } from '../stores/networkStore';
 
-vi.mock('../services/api', () => ({
-  default: { get: vi.fn(), post: vi.fn() },
-  getApiErrorMessage: (e) => e.message,
-}));
+// The real request helpers, over a mocked HTTP client.
+vi.mock('../services/api', async (importOriginal) => {
+  const actual = await importOriginal();
+  Object.assign(actual.default, { get: vi.fn(), post: vi.fn() });
+  return actual;
+});
 vi.mock('../stores/chatStore');
 vi.mock('../stores/networkStore');
 
@@ -50,7 +52,7 @@ beforeEach(() => {
   sendMessage = vi.fn().mockResolvedValue(true);
   setNetworkData = vi.fn();
   chatState = { chatId: 1, isLoading: false, messages: [], sendMessage };
-  useChatStore.mockImplementation(() => chatState);
+  useChatStore.mockImplementation((selector) => selector(chatState));
   useNetworkStore.mockImplementation((selector) => selector({ networkId: 1, setNetworkData }));
   api.get.mockResolvedValue({ data: tuning });
 });

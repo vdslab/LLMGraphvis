@@ -1,5 +1,4 @@
 import axios from 'axios';
-// import { useAuthStore } from '../stores/authStore';
 
 const api = axios.create({
   baseURL: '/api', // Proxy handles the rest
@@ -10,9 +9,15 @@ const api = axios.create({
   timeout: 60000, // 60 seconds timeout
 });
 
-// Retry configuration
+// Network errors, timeouts and 5xx are retried with exponential backoff.
 const RETRY_COUNT = 3;
-const RETRY_DELAY = 1000; // 1 second
+const RETRY_DELAY_MS = 1000;
+
+const isRetryable = (error) => error.code === 'ECONNABORTED'
+  || error.message === 'Network Error'
+  || error.response?.status >= 500;
+
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export const getApiErrorMessage = (error) => {
   const detail = error.response?.data?.detail;
@@ -41,66 +46,60 @@ api.interceptors.response.use(
   async (error) => {
     const config = error.config;
 
-    // If config does not exist or the retry option is not set, reject
-    if (!config || !config.retry) {
-        // Set default retry count if not present
-        if (config && !config.retryCount) {
-            config.retryCount = 0;
-        }
+    if (config && isRetryable(error)) {
+      config.retryCount = config.retryCount ?? 0;
+      if (config.retryCount < RETRY_COUNT) {
+        config.retryCount += 1;
+        await wait(RETRY_DELAY_MS * 2 ** (config.retryCount - 1));
+        return api(config);
+      }
     }
 
-    // Check if we should retry
-    // Retry on network errors or 5xx server errors
-    // Don't retry if we've reached max retries
-    if (
-      config &&
-      config.retryCount < RETRY_COUNT &&
-      (error.code === 'ECONNABORTED' || 
-       error.message === 'Network Error' || 
-       (error.response && error.response.status >= 500))
-    ) {
-      config.retryCount += 1;
-      
-      // Exponential backoff
-      const backoff = new Promise((resolve) => {
-        setTimeout(() => {
-          resolve();
-        }, RETRY_DELAY * Math.pow(2, config.retryCount - 1));
-      });
-
-      await backoff;
-      return api(config);
-    }
-
-    if (error.response && error.response.status === 401) {
+    if (error.response?.status === 401) {
       // Auth endpoints handle their own 401s (wrong credentials, checkAuth for
       // logged-out visitors). Redirecting here would reload the page and wipe
       // the error message the form is about to show.
-      if (error.config.url && error.config.url.includes('/auth/')) {
-        return Promise.reject(error);
-      }
-
-      // Redirect to login or clear auth state
-      // We can't use hooks here directly, but we can access the store
-      // useAuthStore.getState().logout(); // Avoid circular dependency
+      if (config?.url?.includes('/auth/')) return Promise.reject(error);
+      // A hard navigation: the auth store cannot be imported here (it imports
+      // this module), and the reload clears every other store too.
       window.location.href = '/login';
     }
-    // Dispatch global error event for UI notification
+
+    // Tell the UI (App's ErrorBanner) what went wrong.
     if (error.response) {
       error.response.data = await readBlobErrorBody(error.response.data);
     }
-    const errorMessage = getApiErrorMessage(error);
-    window.dispatchEvent(new CustomEvent('api-error', { 
-        detail: { 
-            message: errorMessage,
-            status: error.response?.status,
-            url: error.config?.url
-        } 
+    window.dispatchEvent(new CustomEvent('api-error', {
+      detail: {
+        message: getApiErrorMessage(error),
+        status: error.response?.status,
+        url: config?.url,
+      },
     }));
 
     return Promise.reject(error);
   }
 );
+
+// --- Auth ------------------------------------------------------------------
+
+// OAuth2PasswordRequestForm takes form data, not JSON.
+export const login = (username, password) =>
+  api.post('/auth/token', new URLSearchParams({ username, password }), {
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  });
+
+export const register = (username, password) =>
+  api.post('/auth/register', { username, password });
+
+export const logout = () => api.post('/auth/logout');
+
+export const getCurrentUser = () => api.get('/auth/users/me');
+
+// The signed-in user, or null for a visitor (never a 401).
+export const getSession = () => api.get('/auth/session');
+
+// --- Chats -----------------------------------------------------------------
 
 // Get all chats
 export const getChats = () => api.get('/chat');
@@ -134,6 +133,16 @@ export const getSampleNetworks = () => api.get('/chat/samples');
 
 export const loadSampleNetwork = (chatId, sampleId) =>
   api.post(`/chat/${chatId}/samples/${sampleId}`);
+
+// Persisted interactions: an ask_user question and a parameter tuning panel
+export const getInputRequest = (chatId, requestId) =>
+  api.get(`/chat/${chatId}/inputs/${requestId}`);
+
+export const getParameterTuning = (chatId, tuningId) =>
+  api.get(`/chat/${chatId}/tunings/${tuningId}`);
+
+export const applyParameterTuning = (chatId, tuningId, values) =>
+  api.post(`/chat/${chatId}/tunings/${tuningId}/apply`, { values });
 
 // Token usage and estimated cost of every LLM task in a chat
 export const getChatUsage = (chatId) => api.get(`/chat/${chatId}/usage`);

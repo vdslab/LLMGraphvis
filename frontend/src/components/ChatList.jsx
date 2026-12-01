@@ -5,7 +5,7 @@ import { Plus, Edit2, MessageSquare } from 'lucide-react';
 
 const ChatList = ({ currentChatId, onClose }) => {
   const navigate = useNavigate();
-  const { fetchChats } = useChatStore();
+  const fetchChats = useChatStore((state) => state.fetchChats);
   // The open chat can be renamed while this list is mounted (auto-naming arrives
   // over SSE), so track the store's copy of its name rather than only the fetch.
   const chatName = useChatStore((state) => state.chatName);
@@ -53,18 +53,16 @@ const ChatList = ({ currentChatId, onClose }) => {
 
   const handleEditSubmit = async (e) => {
     e.stopPropagation();
-    if (editingChatId && editName.trim()) {
-      try {
-        await useChatStore.getState().renameChat(editingChatId, editName.trim());
-        setChats(
-          chats.map((c) =>
-            c.id === editingChatId ? { ...c, name: editName.trim() } : c
-          )
-        );
-        setEditingChatId(null);
-      } catch (error) {
-        console.error('Failed to rename chat:', error);
-      }
+    const chatId = editingChatId;
+    const name = editName.trim();
+    if (!chatId || !name) return;
+    try {
+      await useChatStore.getState().renameChat(chatId, name);
+      // Functional update: the list may have changed while the request ran.
+      setChats((prev) => prev.map((c) => (c.id === chatId ? { ...c, name } : c)));
+      setEditingChatId(null);
+    } catch (error) {
+      console.error('Failed to rename chat:', error);
     }
   };
 
@@ -161,13 +159,11 @@ const ChatList = ({ currentChatId, onClose }) => {
                 <li
                   key={chat.id}
                   onClick={() => handleChatClick(chat.id)}
+                  className={isActive ? 'chat-list__item is-active' : 'chat-list__item'}
                   style={{
                     padding: '0.625rem 0.875rem',
                     cursor: 'pointer',
                     borderRadius: 'var(--md-sys-shape-md)',
-                    backgroundColor: isActive
-                      ? 'var(--md-sys-color-secondary-container)'
-                      : 'transparent',
                     color: isActive
                       ? 'var(--md-sys-color-on-secondary-container)'
                       : 'var(--md-sys-color-on-surface)',
@@ -176,21 +172,6 @@ const ChatList = ({ currentChatId, onClose }) => {
                     alignItems: 'center',
                     gap: '0.625rem',
                     position: 'relative',
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!isActive) {
-                      e.currentTarget.style.backgroundColor =
-                        'var(--md-sys-color-surface-container)';
-                    }
-                    const editBtn = e.currentTarget.querySelector('.edit-btn');
-                    if (editBtn) editBtn.style.opacity = '1';
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!isActive) {
-                      e.currentTarget.style.backgroundColor = 'transparent';
-                    }
-                    const editBtn = e.currentTarget.querySelector('.edit-btn');
-                    if (editBtn) editBtn.style.opacity = '0';
                   }}
                 >
                   <MessageSquare
@@ -258,13 +239,12 @@ const ChatList = ({ currentChatId, onClose }) => {
                           </div>
                         </div>
                         <button
-                          className="edit-btn"
+                          className="chat-list__edit"
                           onClick={(e) => handleEditClick(e, chat)}
                           style={{
                             background: 'none',
                             border: 'none',
                             cursor: 'pointer',
-                            opacity: 0,
                             transition: 'opacity 0.15s ease',
                             padding: '0.25rem',
                             marginLeft: '0.375rem',
@@ -274,6 +254,7 @@ const ChatList = ({ currentChatId, onClose }) => {
                             borderRadius: 'var(--md-sys-shape-xs)',
                           }}
                           title="Rename chat"
+                          aria-label="Rename chat"
                         >
                           <Edit2 size={13} />
                         </button>
