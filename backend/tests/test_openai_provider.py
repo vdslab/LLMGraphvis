@@ -218,3 +218,19 @@ async def test_valid_tool_arguments_carry_no_error():
     call = result[0].function_calls[0]
     assert call.args == {"network_id": 7}
     assert call.args_error is None
+
+
+@pytest.mark.parametrize("finish_reason", ["stop", None])
+@pytest.mark.asyncio
+async def test_tool_calls_are_emitted_whatever_the_finish_reason(finish_reason):
+    """LM Studio may finish a tool-calling response with "stop", or not at all."""
+    result = await _collect(
+        [
+            _tool_chunk(0, "call_1", "network_info", '{"network_id": 7}'),
+            _tool_chunk(1, "call_2", "node_list", "{}", finish_reason),
+        ]
+    )
+
+    calls = [call for chunk in result for call in chunk.function_calls]
+    assert [call.call_id for call in calls] == ["call_1", "call_2"]
+    assert calls[0].args == {"network_id": 7}

@@ -21,6 +21,30 @@ from .types import (
 logger = get_logger(__name__)
 
 
+def _take_tool_calls(pending_tools: dict) -> List[FunctionCallData]:
+    """The accumulated tool-call deltas as calls, in index order; clears them."""
+    calls = []
+    for index in sorted(pending_tools):
+        pending = pending_tools[index]
+        args, args_error = parse_tool_arguments(pending["arguments"])
+        if args_error:
+            logger.warning(
+                "OpenAI returned invalid tool arguments for %s: %s",
+                pending["name"],
+                args_error,
+            )
+        calls.append(
+            FunctionCallData(
+                name=pending["name"],
+                args=args,
+                call_id=pending["id"],
+                args_error=args_error,
+            )
+        )
+    pending_tools.clear()
+    return calls
+
+
 class OpenAIProvider(LLMProvider):
     """OpenAI Chat Completions adapter for the provider-agnostic agent loop."""
 
@@ -164,24 +188,12 @@ class OpenAIProvider(LLMProvider):
                         if getattr(function, "arguments", None):
                             pending["arguments"] += function.arguments
 
-                if getattr(choice, "finish_reason", None) == "tool_calls":
-                    for index in sorted(pending_tools):
-                        pending = pending_tools[index]
-                        args, args_error = parse_tool_arguments(pending["arguments"])
-                        if args_error:
-                            logger.warning(
-                                "OpenAI returned invalid tool arguments for %s: %s",
-                                pending["name"],
-                                args_error,
-                            )
-                        yield StreamChunk(
-                            function_calls=[
-                                FunctionCallData(
-                                    name=pending["name"],
-                                    args=args,
-                                    call_id=pending["id"],
-                                    args_error=args_error,
-                                )
-                            ]
-                        )
-                    pending_tools.clear()
+                # Any finish reason ends the choice: LM Studio and other
+                # compatible servers may report "stop" after tool calls.
+                if getattr(choice, "finish_reason", None):
+                    for call in _take_tool_calls(pending_tools):
+                        yield StreamChunk(function_calls=[call])
+
+        # A stream may also end without any finish reason.
+        for call in _take_tool_calls(pending_tools):
+            yield StreamChunk(function_calls=[call])
