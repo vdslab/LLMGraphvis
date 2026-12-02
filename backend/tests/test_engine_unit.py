@@ -869,3 +869,32 @@ async def test_call_with_unparsable_arguments_is_reported_not_run(
     assert record["status"] == "failed"
     assert "not valid JSON" in record["result"]["error"]
     assert "not valid JSON" in history[1].parts[0].response["error"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("turn_end_raises", [False, True])
+async def test_turn_end_runs_for_a_failed_turn(mock_agent, mock_queue, turn_end_raises):
+    """TURN_END is told the turn failed; its own failure never masks the error."""
+    from app.services.llm import hooks as llm_hooks
+
+    seen = []
+
+    async def turn_end(ctx):
+        seen.append(ctx.error)
+        if turn_end_raises:
+            raise RuntimeError("hook dispatch broke")
+
+    mock_agent._get_all_tools = AsyncMock(side_effect=ConnectionError("mcp down"))
+    with (
+        patch.object(
+            llm_hooks.registry,
+            "run_turn_start",
+            new_callable=AsyncMock,
+            return_value=[],
+        ),
+        patch.object(llm_hooks.registry, "run_turn_end", side_effect=turn_end),
+        pytest.raises(ConnectionError, match="mcp down"),
+    ):
+        await mock_agent.process_turn([], mock_queue, chat_id=1, network_id=1)
+
+    assert seen == ["ConnectionError: mcp down"]

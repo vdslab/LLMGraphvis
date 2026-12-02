@@ -202,34 +202,37 @@ class GraphVisAgent:
             hook_blocks=len(hook_blocks),
         )
 
-        # 1. Prepare Tools
-        tool_catalog = ToolCatalog(await self._get_all_tools())
-        # An answered question resumes the same task, so this turn starts from
-        # the exposure the asking turn had earned rather than from the three
-        # discovery tools. Every other turn starts fresh. See ADR 0014.
-        restore = (
-            inputs.restore_activation(self.db, chat_id, turn_state["network_id"])
-            if resumed_from_input
-            else set()
-        )
-        # Tuning is done in words on any turn: `inject_active_tuning` names the
-        # tools that needs (ADR 0016).
-        restore = restore | set(turn_state.get("tuning_tools") or ())
-        tool_catalog.initialize_turn(turn_state, restore=restore)
-        initial_tools = self._tools_for_generation(
-            tool_catalog, turn_state, iteration=0
-        )
-
-        # Log what is being sent to the LLM
-        self._log_history(history, iteration=0)
-
-        # 2. Initial generation stream
-        initial_stream = self.provider.generate(
-            history, initial_tools, self.system_instruction
-        )
-
-        # 3. Enter Tool Execution Loop within Session Scope
+        # TURN_END runs for a failed turn too, so its audit summary is never
+        # missing; `error` tells the hooks the turn failed.
+        turn_error: Optional[BaseException] = None
         try:
+            # 1. Prepare Tools
+            tool_catalog = ToolCatalog(await self._get_all_tools())
+            # An answered question resumes the same task, so this turn starts from
+            # the exposure the asking turn had earned rather than from the three
+            # discovery tools. Every other turn starts fresh. See ADR 0014.
+            restore = (
+                inputs.restore_activation(self.db, chat_id, turn_state["network_id"])
+                if resumed_from_input
+                else set()
+            )
+            # Tuning is done in words on any turn: `inject_active_tuning` names the
+            # tools that needs (ADR 0016).
+            restore = restore | set(turn_state.get("tuning_tools") or ())
+            tool_catalog.initialize_turn(turn_state, restore=restore)
+            initial_tools = self._tools_for_generation(
+                tool_catalog, turn_state, iteration=0
+            )
+
+            # Log what is being sent to the LLM
+            self._log_history(history, iteration=0)
+
+            # 2. Initial generation stream
+            initial_stream = self.provider.generate(
+                history, initial_tools, self.system_instruction
+            )
+
+            # 3. Enter Tool Execution Loop within Session Scope
             async with mcp_client.ResilientSession() as session:
                 final_text, execution_log, total_usage = await self._execute_tool_loop(
                     initial_stream=initial_stream,
@@ -242,21 +245,38 @@ class GraphVisAgent:
                     turn_state=turn_state,
                 )
         except Exception as exc:
+            turn_error = exc
             self._trace_turn_end(turn_state, self.turn_usage, error=str(exc))
             raise
-        self._trace_turn_end(turn_state, total_usage, final_text=final_text)
-
-        end_ctx = hooks.build_context(
-            hooks.HookEvent.TURN_END,
-            chat_id=chat_id,
-            network_id=turn_state.get("network_id") or network_id,
-            turn_state=turn_state,
-            db=self.db,
-            queue=queue,
-        )
-        await hooks.registry.run_turn_end(end_ctx)
+        else:
+            self._trace_turn_end(turn_state, total_usage, final_text=final_text)
+        finally:
+            await self._run_turn_end(chat_id, network_id, turn_state, queue, turn_error)
 
         return final_text, execution_log, total_usage
+
+    async def _run_turn_end(
+        self,
+        chat_id: int,
+        network_id: int,
+        turn_state: Dict[str, Any],
+        queue: Any,
+        error: Optional[BaseException],
+    ) -> None:
+        """Dispatch TURN_END; never raises, so it cannot mask the turn's error."""
+        try:
+            end_ctx = hooks.build_context(
+                hooks.HookEvent.TURN_END,
+                chat_id=chat_id,
+                network_id=turn_state.get("network_id") or network_id,
+                turn_state=turn_state,
+                db=self.db,
+                queue=queue,
+                error=f"{type(error).__name__}: {error}" if error else None,
+            )
+            await hooks.registry.run_turn_end(end_ctx)
+        except Exception:
+            logger.exception("TURN_END dispatch failed")
 
     async def _execute_tool_loop(
         self,
