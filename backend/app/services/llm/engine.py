@@ -18,6 +18,7 @@ from .providers.types import (
     LLMFunctionResponsePart,
     LLMMessage,
     LLMTextPart,
+    LLMThinkingPart,
     StreamChunk,
     ToolDefinition,
     TurnUsage,
@@ -101,12 +102,17 @@ class GraphVisAgent:
         self,
         stream: AsyncIterator[StreamChunk],
         queue: Any,
-    ) -> Tuple[str, str, List[FunctionCallData], UsageData]:
-        """Consume a provider stream, emit SSE events, and collect results."""
+    ) -> Tuple[str, str, List[FunctionCallData], UsageData, List[LLMThinkingPart]]:
+        """Consume a provider stream, emit SSE events, and collect results.
+
+        The last element is the native reasoning blocks to replay with this
+        response's tool calls (see LLMThinkingPart); empty for most providers.
+        """
         text_content = ""
         thought_content = ""
         function_calls: List[FunctionCallData] = []
         usage = UsageData()
+        thinking_parts: List[LLMThinkingPart] = []
 
         async for chunk in stream:
             if chunk.thought:
@@ -117,12 +123,14 @@ class GraphVisAgent:
                 await self._emit_message_chunk(queue, chunk.text)
             if chunk.function_calls:
                 function_calls.extend(chunk.function_calls)
+            if chunk.thinking_part:
+                thinking_parts.append(chunk.thinking_part)
             if chunk.usage:
                 # A single generate() call typically yields usage once, at the end,
                 # but sum defensively in case a provider yields it more than once.
                 usage.add(chunk.usage)
 
-        return text_content, thought_content, function_calls, usage
+        return text_content, thought_content, function_calls, usage, thinking_parts
 
     async def process_turn(
         self,
@@ -296,6 +304,7 @@ class GraphVisAgent:
                 chunk_thought,
                 function_calls,
                 iter_usage,
+                thinking_parts,
             ) = await self._consume_stream(current_stream, queue)
             # Calls written as text never run; nudge_textual_tool_calls reads this.
             _, textual_calls = markup.split_textual_tool_calls(chunk_text)
@@ -401,6 +410,7 @@ class GraphVisAgent:
                 chat_id,
                 turn_state,
                 session,
+                thinking_parts=thinking_parts,
             )
             execution_log.append(step_log)
             if not _is_preparation_step(step_log):
@@ -497,7 +507,7 @@ class GraphVisAgent:
             tool_catalog, turn_state, iteration=iteration
         )
         try:
-            text, thought, dropped_calls, usage = await self._consume_stream(
+            text, thought, dropped_calls, usage, _ = await self._consume_stream(
                 self.provider.generate(history, tools, self.system_instruction), queue
             )
         except Exception:
@@ -532,8 +542,13 @@ class GraphVisAgent:
         chat_id: int,
         turn_state: Dict[str, Any],
         session: Any,
+        thinking_parts: Optional[List[LLMThinkingPart]] = None,
     ) -> Dict[str, Any]:
-        """Execute tools in dependency-safe order and return a step log."""
+        """Execute tools in dependency-safe order and return a step log.
+
+        `thinking_parts` are the response's native reasoning blocks; they lead
+        the model turn in history so the provider can verify them.
+        """
         # Visible prose produced so far in this turn, for PRE_TOOL hooks that
         # care whether the model has said anything to the user yet (see
         # `guard_question_needs_prose`). Thought blocks are excluded: they are
@@ -553,10 +568,12 @@ class GraphVisAgent:
             model_function_calls = list(function_calls)
         execution_function_calls = order_tool_calls(model_function_calls)
 
-        # Model turn parts: optional text/thought prefix followed by function call parts
-        model_parts = []
+        # Model turn parts: native reasoning blocks, then text, then the calls.
+        # A provider with native thinking gets its reasoning back as those
+        # blocks; only the others see it as an in-band thought block.
+        model_parts: List[Any] = list(thinking_parts or [])
         model_response_text = ""
-        if thought_content:
+        if thought_content and not self.provider.supports_native_thinking:
             model_response_text += f"{markup.thought_block(thought_content)}\n\n"
         if text_content:
             model_response_text += text_content

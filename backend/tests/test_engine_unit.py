@@ -13,6 +13,8 @@ from app.services.llm.providers.google_genai import (
 )
 from app.services.llm.providers.types import (
     FunctionCallData,
+    LLMTextPart,
+    LLMThinkingPart,
     StreamChunk,
     ToolDefinition,
     UsageData,
@@ -59,7 +61,7 @@ async def test_consume_stream_text_only(mock_agent, mock_queue):
     """Test consuming a stream that only contains text."""
     stream = _async_iter([StreamChunk(text="Hello"), StreamChunk(text=" World")])
 
-    text, thought, tool_calls, usage = await mock_agent._consume_stream(
+    text, thought, tool_calls, usage, _ = await mock_agent._consume_stream(
         stream, mock_queue
     )
 
@@ -81,7 +83,7 @@ async def test_consume_stream_with_tool_call(mock_agent, mock_queue):
         ]
     )
 
-    text, thought, tool_calls, usage = await mock_agent._consume_stream(
+    text, thought, tool_calls, usage, _ = await mock_agent._consume_stream(
         stream, mock_queue
     )
 
@@ -102,7 +104,7 @@ async def test_consume_stream_accumulates_usage(mock_agent, mock_queue):
         ]
     )
 
-    _, _, _, usage = await mock_agent._consume_stream(stream, mock_queue)
+    _, _, _, usage, _ = await mock_agent._consume_stream(stream, mock_queue)
 
     assert usage.input_tokens == 11
     assert usage.output_tokens == 7
@@ -786,3 +788,51 @@ async def test_error_envelope_is_a_failure_not_a_completed_tool(mock_agent):
     assert result == {"error": "Unknown attribute"}
     assert status == "failed"
     assert reason == "Unknown attribute"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("native", [True, False])
+async def test_reasoning_reaches_history_in_the_providers_own_form(
+    mock_agent, mock_queue, native
+):
+    """Native thinking is replayed as blocks, never as an in-band thought text."""
+    mock_agent.provider.supports_native_thinking = native
+    mock_agent.tools.run = AsyncMock(
+        return_value=({"content": "ok"}, "completed", None)
+    )
+    thinking = [LLMThinkingPart(thinking="Plan it.", signature="sig==")]
+    history = []
+    turn_state = new_turn_state(10)
+    turn_state["network_id"] = 1
+
+    await mock_agent._execute_tools_and_update_history(
+        [FunctionCallData(name="test_tool", args={}, call_id="call_1")],
+        "Calling tool.",
+        "Plan it.",
+        history,
+        mock_queue,
+        chat_id=1,
+        turn_state=turn_state,
+        session=None,
+        thinking_parts=thinking if native else None,
+    )
+
+    parts = history[0].parts
+    texts = [part.text for part in parts if isinstance(part, LLMTextPart)]
+    if native:
+        assert parts[0] == thinking[0]
+        assert texts == ["Calling tool."]
+    else:
+        assert not any(isinstance(part, LLMThinkingPart) for part in parts)
+        assert texts == [":::thought\nPlan it.\n:::\n\nCalling tool."]
+
+
+@pytest.mark.asyncio
+async def test_consume_stream_collects_thinking_parts(mock_agent, mock_queue):
+    part = LLMThinkingPart(thinking="Plan", signature="sig")
+    stream = _async_iter([StreamChunk(thought="Plan"), StreamChunk(thinking_part=part)])
+
+    _, thought, _, _, parts = await mock_agent._consume_stream(stream, mock_queue)
+
+    assert thought == "Plan"
+    assert parts == [part]
