@@ -147,6 +147,13 @@ def calculate_centrality(
             "seed": seed,
         }
         if k is not None:
+            node_count = G.number_of_nodes()
+            if not 1 <= k <= node_count:
+                raise ValueError(
+                    f"k={k} sample sources, but the network has {node_count} "
+                    f"nodes. Use k between 1 and {node_count}, or omit k for "
+                    "exact betweenness."
+                )
             bc_kwargs["k"] = k
         if weight is not None:
             bc_kwargs["weight"] = weight
