@@ -1,7 +1,26 @@
+import json
 from abc import ABC, abstractmethod
-from typing import AsyncIterator, List
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from .types import LLMMessage, StreamChunk, ToolDefinition
+
+
+def parse_tool_arguments(raw: str) -> Tuple[Dict[str, Any], Optional[str]]:
+    """Parse a streamed tool-argument string into `(args, error)`.
+
+    An empty string means no arguments. Anything that is not a JSON object
+    returns `({}, error)`, so the call can be refused with that error instead
+    of running with arguments the model never gave.
+    """
+    if not raw or not raw.strip():
+        return {}, None
+    try:
+        args = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        return {}, f"the arguments were not valid JSON: {exc.msg} at char {exc.pos}"
+    if not isinstance(args, dict):
+        return {}, "the arguments were not a JSON object"
+    return args, None
 
 
 class LLMProvider(ABC):

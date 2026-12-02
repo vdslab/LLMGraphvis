@@ -1,11 +1,10 @@
-import json
 import os
 from typing import Any, AsyncIterator, List, Optional
 
 from app.core.logging import get_logger
 
 from ..observations import serialize_observation
-from .base import LLMProvider
+from .base import LLMProvider, parse_tool_arguments
 from .defaults import DEFAULT_CLAUDE_MODEL
 from .types import (
     FunctionCallData,
@@ -294,16 +293,20 @@ class AnthropicProvider(LLMProvider):
                         yield StreamChunk(thinking_part=pending_thinking.pop(idx))
                     elif idx in pending_tools:
                         tc = pending_tools.pop(idx)
-                        try:
-                            args = (
-                                json.loads(tc["input_str"]) if tc["input_str"] else {}
+                        args, args_error = parse_tool_arguments(tc["input_str"])
+                        if args_error:
+                            logger.warning(
+                                "Claude returned invalid tool arguments for %s: %s",
+                                tc["name"],
+                                args_error,
                             )
-                        except json.JSONDecodeError:
-                            args = {}
                         yield StreamChunk(
                             function_calls=[
                                 FunctionCallData(
-                                    name=tc["name"], args=args, call_id=tc["id"]
+                                    name=tc["name"],
+                                    args=args,
+                                    call_id=tc["id"],
+                                    args_error=args_error,
                                 )
                             ]
                         )

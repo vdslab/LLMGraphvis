@@ -623,6 +623,7 @@ class GraphVisAgent:
                 session=session,
                 queue=queue,
                 turn_state=turn_state,
+                args_error=call.args_error,
             )
 
             if outcome.status in {"completed", "failed"}:

@@ -19,6 +19,9 @@ class FunctionCallData:
     args: Dict[str, Any]
     call_id: Optional[str] = None
     thought_signature: Optional[bytes] = None
+    # Set when the provider's raw arguments could not be parsed; `args` is then
+    # empty and the call is reported back to the model instead of run.
+    args_error: Optional[str] = None
 
 
 @dataclass

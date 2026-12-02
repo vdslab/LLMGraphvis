@@ -167,3 +167,54 @@ async def test_streams_text_tools_and_usage():
     assert kwargs["stream"] is True
     assert kwargs["stream_options"] == {"include_usage": True}
     assert kwargs["tools"] is None
+
+
+def _tool_chunk(index, call_id, name, arguments, finish_reason=None):
+    call = SimpleNamespace(
+        index=index,
+        id=call_id,
+        function=SimpleNamespace(name=name, arguments=arguments),
+    )
+    return SimpleNamespace(
+        usage=None,
+        choices=[
+            SimpleNamespace(
+                delta=SimpleNamespace(content=None, tool_calls=[call]),
+                finish_reason=finish_reason,
+            )
+        ],
+    )
+
+
+async def _collect(chunks):
+    completions = SimpleNamespace(create=AsyncMock(return_value=_AsyncStream(chunks)))
+    client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+    provider = _provider(client)
+    return [
+        chunk
+        async for chunk in provider.generate(
+            [LLMMessage("user", [LLMTextPart("inspect")])], [], "system"
+        )
+    ]
+
+
+@pytest.mark.asyncio
+async def test_invalid_tool_arguments_are_flagged_not_emptied():
+    result = await _collect(
+        [_tool_chunk(0, "call_1", "network_info", '{"network_id": ', "tool_calls")]
+    )
+
+    call = result[0].function_calls[0]
+    assert call.args == {}
+    assert "not valid JSON" in call.args_error
+
+
+@pytest.mark.asyncio
+async def test_valid_tool_arguments_carry_no_error():
+    result = await _collect(
+        [_tool_chunk(0, "call_1", "network_info", '{"network_id": 7}', "tool_calls")]
+    )
+
+    call = result[0].function_calls[0]
+    assert call.args == {"network_id": 7}
+    assert call.args_error is None

@@ -836,3 +836,36 @@ async def test_consume_stream_collects_thinking_parts(mock_agent, mock_queue):
 
     assert thought == "Plan"
     assert parts == [part]
+
+
+@pytest.mark.asyncio
+async def test_call_with_unparsable_arguments_is_reported_not_run(
+    mock_agent, mock_queue
+):
+    """The parse error is the tool result; the tool and PRE_TOOL never run."""
+    mock_agent.tools.run = AsyncMock()
+    history = []
+    turn_state = new_turn_state(10)
+    turn_state["network_id"] = 1
+    call = FunctionCallData(
+        name="test_tool",
+        args={},
+        call_id="call_1",
+        args_error="the arguments were not valid JSON: Expecting value at char 5",
+    )
+
+    from app.services.llm import hooks as llm_hooks
+
+    with patch.object(
+        llm_hooks.registry, "run_pre_tool", new_callable=AsyncMock
+    ) as pre_tool:
+        step_log = await mock_agent._execute_tools_and_update_history(
+            [call], "", "", history, mock_queue, 1, turn_state, None
+        )
+
+    mock_agent.tools.run.assert_not_called()
+    pre_tool.assert_not_called()
+    record = step_log["tool_calls"][0]
+    assert record["status"] == "failed"
+    assert "not valid JSON" in record["result"]["error"]
+    assert "not valid JSON" in history[1].parts[0].response["error"]

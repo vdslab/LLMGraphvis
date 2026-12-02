@@ -321,3 +321,34 @@ def test_thinking_parts_are_replayed_as_thinking_blocks():
     }
     assert content[1] == {"type": "redacted_thinking", "data": "enc"}
     assert [block["type"] for block in content[2:]] == ["text", "tool_use"]
+
+
+@pytest.mark.asyncio
+async def test_invalid_tool_input_is_flagged_not_emptied():
+    from types import SimpleNamespace
+
+    provider = _provider()
+    _mock_stream(
+        provider,
+        [
+            _event(
+                "content_block_start",
+                index=0,
+                content_block=SimpleNamespace(
+                    type="tool_use", id="toolu_1", name="analysis_degree"
+                ),
+            ),
+            _event(
+                "content_block_delta",
+                index=0,
+                delta=SimpleNamespace(type="input_json_delta", partial_json='{"n": '),
+            ),
+            _event("content_block_stop", index=0),
+        ],
+    )
+
+    chunks = [chunk async for chunk in provider._stream([], [], "prompt")]
+
+    call = chunks[0].function_calls[0]
+    assert call.args == {}
+    assert "not valid JSON" in call.args_error

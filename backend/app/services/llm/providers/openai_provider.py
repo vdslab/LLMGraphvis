@@ -5,7 +5,7 @@ from typing import AsyncIterator, List, Optional
 from app.core.logging import get_logger
 
 from ..observations import serialize_observation
-from .base import LLMProvider
+from .base import LLMProvider, parse_tool_arguments
 from .defaults import DEFAULT_OPENAI_MODEL
 from .types import (
     FunctionCallData,
@@ -167,20 +167,20 @@ class OpenAIProvider(LLMProvider):
                 if getattr(choice, "finish_reason", None) == "tool_calls":
                     for index in sorted(pending_tools):
                         pending = pending_tools[index]
-                        try:
-                            args = json.loads(pending["arguments"] or "{}")
-                        except json.JSONDecodeError:
+                        args, args_error = parse_tool_arguments(pending["arguments"])
+                        if args_error:
                             logger.warning(
-                                "OpenAI returned invalid tool arguments for %s",
+                                "OpenAI returned invalid tool arguments for %s: %s",
                                 pending["name"],
+                                args_error,
                             )
-                            args = {}
                         yield StreamChunk(
                             function_calls=[
                                 FunctionCallData(
                                     name=pending["name"],
                                     args=args,
                                     call_id=pending["id"],
+                                    args_error=args_error,
                                 )
                             ]
                         )
