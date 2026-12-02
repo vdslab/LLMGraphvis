@@ -353,6 +353,10 @@ def calculate_layout(
                 f"Layout cache HIT for network {network_id}, layout='{layout_name}' "
                 f"(graph_state_hash={current_hash[:12]}...). Skipping recomputation."
             )
+            # A cache hit is still the layout just chosen: the next drawing
+            # must read these coordinates, not the previous layout's.
+            _record_last_layout(network_id, layout_name, db)
+            db.commit()
             return {**result, "cached": True}
 
     logger.info(
@@ -407,14 +411,20 @@ def calculate_layout(
         derived_from=derived_from,
     )
 
-    # Record which layout the network was last drawn with: the next drawing
-    # reads its coordinates from this name.
-    db.query(models.Network).filter(models.Network.id == network_id).update(
-        {models.Network.last_layout_name: layout_name}, synchronize_session="fetch"
-    )
+    _record_last_layout(network_id, layout_name, db)
     db.commit()
 
     return {**result, "cached": False}
+
+
+def _record_last_layout(network_id: int, layout_name: str, db: Session) -> None:
+    """Record the layout the network was last laid out with; does not commit.
+
+    The next drawing reads its coordinates from this name.
+    """
+    db.query(models.Network).filter(models.Network.id == network_id).update(
+        {models.Network.last_layout_name: layout_name}, synchronize_session="fetch"
+    )
 
 
 def initial_layout_name(node_count: int) -> str:
