@@ -48,12 +48,14 @@ def update_attribute_cache_metadata(
     computation_params: Optional[dict],
     is_derived: bool = True,
     derived_from: Optional[str] = None,
+    commit: bool = True,
 ) -> None:
     """Stamp cache metadata, role, measurement and description onto a row.
 
     Call after (re)computation, and AFTER the values are saved (e.g. with
     `bulk_save_node_attributes`), since that is what creates or refreshes the
-    NodeAttribute/EdgeAttribute row in the first place.
+    NodeAttribute/EdgeAttribute row in the first place. With `commit=False`
+    the change is only flushed, for a caller that commits once.
     """
     attr = get_cached_attribute(network_id, attr_name, model_class, db)
     if attr is None:
@@ -69,4 +71,7 @@ def update_attribute_cache_metadata(
         # Replaces an imported description too: the values are now computed.
         attr.description = describe_derived(derived_from, computation_params)
     attr.computed_at = datetime.now(timezone.utc)
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()

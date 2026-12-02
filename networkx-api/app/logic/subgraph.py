@@ -119,6 +119,48 @@ def create_subgraph_from_nodes(
         )
         return {"new_network_id": existing_network.id, "name": existing_network.name}
 
+    # One transaction: a failure part-way must not leave a half-built child,
+    # which `_find_same_subgraph` would later hand back as if it were whole.
+    try:
+        new_network = _build_subgraph(
+            db,
+            source_network,
+            target_name,
+            node_ids,
+            description=description,
+            preserve_layout=preserve_layout,
+            initialize_layout=initialize_layout,
+            edge_pks=edge_pks,
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.error(
+            f"Subgraph creation from network {source_network_id} failed; "
+            "nothing was saved."
+        )
+        raise
+
+    return {"new_network_id": new_network.id, "name": new_network.name}
+
+
+def _build_subgraph(
+    db: Session,
+    source_network: models.Network,
+    target_name: str,
+    node_ids: List[str],
+    *,
+    description: Optional[str],
+    preserve_layout: bool,
+    initialize_layout: bool,
+    edge_pks: Optional[Set[int]],
+) -> models.Network:
+    """Write the child network, its nodes, edges, attributes and layout.
+
+    Only flushes; `create_subgraph_from_nodes` commits it as one unit.
+    """
+    source_network_id = source_network.id
+
     # 3. Create New Network
     new_network = models.Network(
         name=target_name,
@@ -129,7 +171,7 @@ def create_subgraph_from_nodes(
 
     # A preserved layout keeps the source's styles too, so the child looks
     # like the part of the parent it was cut from.
-    if preserve_layout and source_network:
+    if preserve_layout:
         new_network.last_layout_name = source_network.last_layout_name
         new_network.last_node_size_config = source_network.last_node_size_config
         new_network.last_node_color_config = source_network.last_node_color_config
@@ -138,8 +180,7 @@ def create_subgraph_from_nodes(
         new_network.last_node_label_config = source_network.last_node_label_config
 
     db.add(new_network)
-    db.commit()
-    db.refresh(new_network)
+    db.flush()
     new_network_id = new_network.id
     logger.info(f"Created new network ID: {new_network_id}")
 
@@ -188,11 +229,11 @@ def create_subgraph_from_nodes(
     )
     if preserve_layout:
         _fit_inherited_color_map(db, new_network)
-        db.commit()
+        db.flush()
 
     # 7. Calculate Initial Layout (only if NOT preserved)
     if not preserve_layout and initialize_layout:
-        info = calculate_initial_layout(new_network_id, db)
+        info = calculate_initial_layout(new_network_id, db, commit=False)
         logger.info(f"Calculated initial layout ({info['layout_name']}).")
     elif preserve_layout:
         logger.info(
@@ -200,7 +241,7 @@ def create_subgraph_from_nodes(
             f"{source_network.last_layout_name}."
         )
 
-    return {"new_network_id": new_network_id, "name": new_network.name}
+    return new_network
 
 
 def _find_same_subgraph(
@@ -318,7 +359,7 @@ def _copy_nodes(
 
     if new_nodes_data:
         db.bulk_insert_mappings(models.Node, new_nodes_data)
-        db.commit()
+        db.flush()
 
         # Build maps
         new_nodes = (
@@ -375,7 +416,7 @@ def _copy_edges(
 
     if new_edges_data:
         db.bulk_insert_mappings(models.Edge, new_edges_data)
-        db.commit()
+        db.flush()
 
         new_edges = (
             db.query(models.Edge).filter(models.Edge.network_id == new_network_id).all()
