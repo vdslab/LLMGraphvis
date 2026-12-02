@@ -309,6 +309,30 @@ describe('chatStore finalizing a turn', () => {
     expect(streamed).toMatchObject({ content: 'partial', isStreaming: true });
     expect(state().messages.at(-1)).toMatchObject({ id: 42, content: 'full answer', isStreaming: false });
   });
+
+  it('does not stream the next turn into a reply cut off by an error', () => {
+    state().appendMessageChunk('partial');
+    state().endTurn(); // agent_error
+    const failed = state().messages.at(-1);
+    expect(failed.isStreaming).toBe(false);
+
+    state().beginTurn();
+    state().appendMessageChunk('new reply');
+
+    expect(state().messages.at(-2)).toMatchObject({ id: failed.id, content: 'partial' });
+    expect(state().messages.at(-1)).toMatchObject({ content: 'new reply', isStreaming: true });
+  });
+
+  it('replaces a reply cut off by an error with the stored error reply', () => {
+    state().appendMessageChunk('partial');
+    state().endTurn(); // agent_error, then message_complete follows
+    state().finalizeStreamingMessage(42, 'I encountered an error: boom', []);
+
+    expect(state().messages).toHaveLength(2);
+    expect(state().messages.at(-1)).toMatchObject({
+      id: 42, content: 'I encountered an error: boom', isStreaming: false,
+    });
+  });
 });
 
 describe('chatStore resync', () => {
