@@ -309,6 +309,30 @@ describe('chatStore finalizing a turn', () => {
     expect(streamed).toMatchObject({ content: 'partial', isStreaming: true });
     expect(state().messages.at(-1)).toMatchObject({ id: 42, content: 'full answer', isStreaming: false });
   });
+
+  it('does not stream the next turn into a reply cut off by an error', () => {
+    state().appendMessageChunk('partial');
+    state().endTurn(); // agent_error
+    const failed = state().messages.at(-1);
+    expect(failed.isStreaming).toBe(false);
+
+    state().beginTurn();
+    state().appendMessageChunk('new reply');
+
+    expect(state().messages.at(-2)).toMatchObject({ id: failed.id, content: 'partial' });
+    expect(state().messages.at(-1)).toMatchObject({ content: 'new reply', isStreaming: true });
+  });
+
+  it('replaces a reply cut off by an error with the stored error reply', () => {
+    state().appendMessageChunk('partial');
+    state().endTurn(); // agent_error, then message_complete follows
+    state().finalizeStreamingMessage(42, 'I encountered an error: boom', []);
+
+    expect(state().messages).toHaveLength(2);
+    expect(state().messages.at(-1)).toMatchObject({
+      id: 42, content: 'I encountered an error: boom', isStreaming: false,
+    });
+  });
 });
 
 describe('chatStore resync', () => {
@@ -347,5 +371,109 @@ describe('chatStore resync', () => {
 
     expect(state().isLoading).toBe(true);
     expect(state().messages.map((m) => m.id)).toEqual(['local-1', 'local-2']);
+  });
+
+  it('drops a snapshot taken before the turn ended and the next one began', async () => {
+    let respond;
+    api.getChatMessages.mockReturnValue(new Promise((r) => { respond = r; }));
+    api.processMessage.mockResolvedValue({ status: 202 });
+
+    const resync = state().resyncMessages();
+    // The terminal event arrives while the request is out; the queued
+    // message goes out and opens the next turn.
+    state().finalizeStreamingMessage(11, 'answer');
+    await flush();
+    expect(api.processMessage).toHaveBeenCalledWith(1, 'next');
+    const live = state().messages;
+
+    respond({ data: [
+      { id: 10, role: 'user', content: 'q' },
+      { id: 11, role: 'model', content: 'answer' },
+    ] });
+    await resync;
+
+    expect(state().isLoading).toBe(true);
+    expect(state().messages).toBe(live);
+    expect(live.find((m) => m.content === 'next').status).toBe('sent');
+  });
+
+  it('does not end a turn whose message is still being posted', async () => {
+    useChatStore.setState({
+      messages: [
+        { id: 10, role: 'user', content: 'q' },
+        { id: 11, role: 'model', content: 'answer' },
+        { id: 'local-3', localId: 'local-3', role: 'user', content: 'new', status: 'sending' },
+      ],
+    });
+    api.getChatMessages.mockResolvedValue({ data: [
+      { id: 10, role: 'user', content: 'q' },
+      { id: 11, role: 'model', content: 'answer' },
+    ] });
+
+    await state().resyncMessages();
+
+    expect(state().isLoading).toBe(true);
+    expect(state().messages.map((m) => m.content)).toEqual(['q', 'answer', 'new']);
+  });
+});
+
+describe('chatStore switching chats mid-turn', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.processMessage.mockResolvedValue({ status: 202 });
+    useChatStore.setState({
+      chatId: 1,
+      isLoading: true,
+      thinkingMessage: 'thinking',
+      runningTool: { name: 'layout_spring', status: 'running' },
+      progressSteps: [{ label: 'step', status: 'running' }],
+      streamingMessageId: 5,
+      pendingToolExecutions: [{ tool_name: 'x', status: 'completed' }],
+      messages: [
+        { id: 'local-1', localId: 'local-1', role: 'user', content: 'q', status: 'sent' },
+        { id: 5, role: 'assistant', content: 'half', isStreaming: true },
+        { id: 'local-2', localId: 'local-2', role: 'user', content: 'next', status: 'queued' },
+      ],
+    });
+  });
+
+  it('leaves the old turn and its queue behind', async () => {
+    state().setChatId(2);
+    await flush();
+
+    expect(state()).toMatchObject({
+      chatId: 2,
+      isLoading: false,
+      thinkingMessage: null,
+      runningTool: null,
+      progressSteps: [],
+      streamingMessageId: null,
+      pendingToolExecutions: [],
+      messages: [],
+    });
+    // The old chat's queued message is not sent to the new chat.
+    expect(api.processMessage).not.toHaveBeenCalled();
+  });
+
+  it('keeps the turn when the same chat is set again', () => {
+    state().setChatId(1);
+
+    expect(state().isLoading).toBe(true);
+    expect(state().messages).toHaveLength(3);
+  });
+
+  it('does not let a send from the old chat close the new chat\'s turn', async () => {
+    useChatStore.setState({ isLoading: false, messages: [] });
+    let fail;
+    api.processMessage.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    state().sendMessage('in chat 1');
+    state().setChatId(2);
+    state().beginTurn();
+    fail(new Error('network'));
+    await flush();
+
+    expect(state().isLoading).toBe(true);
   });
 });
