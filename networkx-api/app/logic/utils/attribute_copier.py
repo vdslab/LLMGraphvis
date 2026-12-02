@@ -9,7 +9,11 @@ logger = get_logger(__name__)
 
 
 class AttributeCopier:
-    """Helper class to copy node and edge attributes from one network to another."""
+    """Helper class to copy node and edge attributes from one network to another.
+
+    Only flushes: the caller commits, so a failed copy can be rolled back with
+    the rest of the network it belongs to.
+    """
 
     def __init__(self, db: Session):
         self.db = db
@@ -111,7 +115,7 @@ class AttributeCopier:
 
         if new_attrs_data:
             self.db.bulk_insert_mappings(model_class, new_attrs_data)
-            self.db.commit()
+            self.db.flush()
 
             new_attrs = (
                 self.db.query(model_class)
@@ -175,7 +179,7 @@ class AttributeCopier:
 
             if new_vals_data:
                 self.db.bulk_insert_mappings(model_val, new_vals_data)
-                self.db.commit()
+                self.db.flush()
 
                 # 2. Fetch back to get IDs
                 # We filter by the new parent IDs we just inserted.
@@ -260,4 +264,4 @@ class AttributeCopier:
                         self.db.bulk_insert_mappings(model_float, new_float_data)
                     if new_text_data:
                         self.db.bulk_insert_mappings(model_text, new_text_data)
-                    self.db.commit()
+                    self.db.flush()

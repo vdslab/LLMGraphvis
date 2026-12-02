@@ -1,6 +1,6 @@
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import or_
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
 
 from app.core.logging import get_logger
@@ -86,8 +86,11 @@ def _search_by_attribute(
         .filter(
             models.Node.network_id == network_id,
             models.NodeAttribute.attribute_name == attribute_name,
-            models.NodeTextAttributeValue.text_value.ilike(f"%{query}%"),
+            models.NodeTextAttributeValue.text_value.ilike(
+                _contains(query), escape=_LIKE_ESCAPE
+            ),
         )
+        .order_by(models.Node.node_id)
         .limit(limit)
         .all()
     )
@@ -99,52 +102,79 @@ def _search_by_attribute(
                 "id": node.node_id,  # Return the string ID used in GraphML
                 "label": node.label,
                 "match": match_value,
-                "score": 1.0,  # Placeholder for ranking if needed
             }
         )
     return results
 
 
+_LIKE_ESCAPE = "\\"
+
+
+def _escape_like(text: str) -> str:
+    """Make `%`, `_` and the escape character match themselves in LIKE."""
+    for char in (_LIKE_ESCAPE, "%", "_"):
+        text = text.replace(char, _LIKE_ESCAPE + char)
+    return text
+
+
+def _contains(query: str) -> str:
+    return f"%{_escape_like(query)}%"
+
+
+def find_nodes(network_id: int, query: str, limit: int, db: Session) -> Dict[str, Any]:
+    """Nodes whose ID or label contains `query`, best match first.
+
+    Order: an exact ID or label match (case-insensitive), then a prefix match,
+    then any other match; ties by node ID.
+
+    Returns:
+        {"nodes": [...], "total": all matches, "omitted": matches not listed}.
+    """
+    pattern = _contains(query)
+    prefix = f"{_escape_like(query)}%"
+    lowered = query.lower()
+    node_id, label = models.Node.node_id, models.Node.label
+    matches = db.query(models.Node).filter(
+        models.Node.network_id == network_id,
+        or_(
+            node_id.ilike(pattern, escape=_LIKE_ESCAPE),
+            label.ilike(pattern, escape=_LIKE_ESCAPE),
+        ),
+    )
+    total = matches.count()
+    rank = case(
+        (or_(func.lower(node_id) == lowered, func.lower(label) == lowered), 0),
+        (
+            or_(
+                node_id.ilike(prefix, escape=_LIKE_ESCAPE),
+                label.ilike(prefix, escape=_LIKE_ESCAPE),
+            ),
+            1,
+        ),
+        else_=2,
+    )
+    rows = matches.order_by(rank, node_id).limit(limit).all()
+    nodes = [
+        {
+            "id": node.node_id,
+            "label": node.label,
+            # What matched: the label when it contains the query, else the ID.
+            "match": (
+                node.label
+                if node.label and lowered in node.label.lower()
+                else node.node_id
+            ),
+        }
+        for node in rows
+    ]
+    return {"nodes": nodes, "total": total, "omitted": total - len(nodes)}
+
+
 def _search_default(
     db: Session, network_id: int, query: str, limit: int
 ) -> List[NodeSearchResult]:
-    """Simple OR search on node_id and label.
-
-    Args:
-        db: Database session.
-        network_id: The ID of the network.
-        query: The search string.
-        limit: Max number of results.
-
-    Returns:
-        List of matching nodes.
-    """
-    query_results = (
-        db.query(models.Node)
-        .filter(
-            models.Node.network_id == network_id,
-            or_(
-                models.Node.node_id.ilike(f"%{query}%"),
-                models.Node.label.ilike(f"%{query}%"),
-            ),
-        )
-        .limit(limit)
-        .all()
-    )
-
-    results = []
-    for node in query_results:
-        # Determine what matched used logic
-        match_val = (
-            node.label
-            if node.label and query.lower() in node.label.lower()
-            else node.node_id
-        )
-
-        results.append(
-            {"id": node.node_id, "label": node.label, "match": match_val, "score": 1.0}
-        )
-    return results
+    """`find_nodes` without the counts."""
+    return find_nodes(network_id, query, limit, db)["nodes"]
 
 
 def get_node_details(

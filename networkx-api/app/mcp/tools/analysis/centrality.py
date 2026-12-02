@@ -77,7 +77,7 @@ def analysis_betweenness_centrality(
         Optional[int],
         Field(
             ge=1,
-            description="If set, uses approximate betweenness via sampling k source nodes instead of computing exactly over all nodes — trades accuracy for speed on large graphs (addresses the O(N*E) cost warned about below). Defaults to exact computation (all nodes) if not specified.",
+            description="If set, uses approximate betweenness via sampling k source nodes instead of computing exactly over all nodes — trades accuracy for speed on large graphs (addresses the O(N*E) cost warned about below). At most the network's node count. Defaults to exact computation (all nodes) if not specified.",
         ),
     ] = None,
     seed: Annotated[

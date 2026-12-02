@@ -22,6 +22,23 @@ def chunked_iterable(iterable, size):
         yield chunk
 
 
+def _unique_edge_id(source: str, target: str, taken: set) -> str:
+    """The stored edge id "source-target", made unique within the network.
+
+    Node ids may contain "-", so two edges can spell the same string
+    ("a-b"->"c" and "a"->"b-c"); the later one gets a "#n" suffix rather than
+    violating the per-network uniqueness of `edges.edge_id`. Edges that do not
+    collide keep the plain form.
+    """
+    edge_id = base = f"{source}-{target}"
+    n = 2
+    while edge_id in taken:
+        edge_id = f"{base}#{n}"
+        n += 1
+    taken.add(edge_id)
+    return edge_id
+
+
 def parse_and_save_graphml(network_id: int, graphml_content: str, db: Session):
     # 1. Parse using dedicated parser
     parser = GraphMLParser()
@@ -161,7 +178,10 @@ def parse_and_save_graphml(network_id: int, graphml_content: str, db: Session):
                     node_map[row.node_id] = row.id
 
         # --- 2. Bulk Insert Edges with ID Return ---
-        edge_map = {}  # edge_id_str -> db_id
+        # Keyed by the endpoints' db ids: the stored "u-v" string is ambiguous
+        # when node ids contain "-" ("a-b"->"c" and "a"->"b-c").
+        edge_map = {}  # (source_db_id, target_db_id) -> edge db_id
+        taken_edge_ids = set()
 
         for chunk in chunked_iterable(G.edges(data=True), CHUNK_SIZE):
             edges_data = []
@@ -181,7 +201,7 @@ def parse_and_save_graphml(network_id: int, graphml_content: str, db: Session):
                     edges_data.append(
                         {
                             "network_id": network_id,
-                            "edge_id": f"{u}-{v}",
+                            "edge_id": _unique_edge_id(u_str, v_str, taken_edge_ids),
                             "source_node_id": node_map[u_str],
                             "target_node_id": node_map[v_str],
                             "weight": float(data.get("weight", 1.0)),
@@ -204,11 +224,15 @@ def parse_and_save_graphml(network_id: int, graphml_content: str, db: Session):
                 stmt = (
                     insert(models.Edge)
                     .values(edges_data)
-                    .returning(models.Edge.edge_id, models.Edge.id)
+                    .returning(
+                        models.Edge.source_node_id,
+                        models.Edge.target_node_id,
+                        models.Edge.id,
+                    )
                 )
                 result = db.execute(stmt)
                 for row in result:
-                    edge_map[row.edge_id] = row.id
+                    edge_map[(row.source_node_id, row.target_node_id)] = row.id
 
         # --- 3. Process Attributes ---
         node_attr_map = ensure_attributes(
@@ -315,9 +339,9 @@ def parse_and_save_graphml(network_id: int, graphml_content: str, db: Session):
             batch_eav_inserts = []
 
             for u, v, data in chunk:
-                edge_id_str = f"{u}-{v}"
-                if edge_id_str in edge_map:
-                    db_edge_id = edge_map[edge_id_str]
+                endpoints = (node_map.get(str(u)), node_map.get(str(v)))
+                if endpoints in edge_map:
+                    db_edge_id = edge_map[endpoints]
                     for key, value in data.items():
                         if key == "weight":
                             continue

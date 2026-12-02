@@ -106,6 +106,7 @@ def bulk_save_node_attributes(
     attr_type: str,
     data_map: Dict[int, Any],  # db_node_id -> value
     db: Session,
+    commit: bool = True,
 ):
     """Replace every value of one node attribute.
 
@@ -117,6 +118,8 @@ def bulk_save_node_attributes(
         attr_type: "float" or "string".
         data_map: Dictionary mapping internal DB node ID to the value.
         db: Database session.
+        commit: Commit when done. False only flushes, for a caller that
+            commits its whole operation once.
 
     Raises:
         ValueError: `attr_type` is neither "float" nor "string".
@@ -127,14 +130,20 @@ def bulk_save_node_attributes(
         )
     child_model, column, convert = _VALUE_COLUMNS[attr_type]
 
+    finish = db.commit if commit else db.flush
     attr = get_or_create_attribute(
-        network_id, attr_name, models.NodeAttribute, db, data_type=attr_type
+        network_id,
+        attr_name,
+        models.NodeAttribute,
+        db,
+        data_type=attr_type,
+        commit=commit,
     )
     delete_attribute_values(
         network_id, attr.id, models.NodeAttributeValue, db, commit=False
     )
     if not data_map:
-        db.commit()
+        finish()
         return
 
     # RETURNING gives the generated ids without a second SELECT.
@@ -152,7 +161,7 @@ def bulk_save_node_attributes(
     ]
     if rows:
         db.bulk_insert_mappings(child_model, rows)
-    db.commit()
+    finish()
 
 
 def fetch_attribute_values(
