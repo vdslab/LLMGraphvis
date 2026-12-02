@@ -5,7 +5,12 @@ from typing import AsyncIterator, List, Optional
 from app.core.logging import get_logger
 
 from ..observations import serialize_observation
-from .base import LLMProvider, parse_tool_arguments
+from .base import (
+    LLMProvider,
+    new_tool_call_id,
+    parse_tool_arguments,
+    resolve_call_ids,
+)
 from .defaults import DEFAULT_OPENAI_MODEL
 from .types import (
     FunctionCallData,
@@ -37,7 +42,8 @@ def _take_tool_calls(pending_tools: dict) -> List[FunctionCallData]:
             FunctionCallData(
                 name=pending["name"],
                 args=args,
-                call_id=pending["id"],
+                # Some compatible servers (LM Studio) omit the id.
+                call_id=pending["id"] or new_tool_call_id(),
                 args_error=args_error,
             )
         )
@@ -60,6 +66,7 @@ class OpenAIProvider(LLMProvider):
         self, history: List[LLMMessage], system_instruction: str
     ) -> List[dict]:
         messages = [{"role": "system", "content": system_instruction}]
+        call_ids = resolve_call_ids(history)
 
         for msg in history:
             if msg.role == "model":
@@ -70,7 +77,7 @@ class OpenAIProvider(LLMProvider):
                 )
                 tool_calls = [
                     {
-                        "id": part.call_id or f"call_{part.name}",
+                        "id": call_ids[id(part)],
                         "type": "function",
                         "function": {
                             "name": part.name,
@@ -94,7 +101,7 @@ class OpenAIProvider(LLMProvider):
                     messages.append(
                         {
                             "role": "tool",
-                            "tool_call_id": part.call_id or f"call_{part.name}",
+                            "tool_call_id": call_ids[id(part)],
                             "content": response,
                         }
                     )

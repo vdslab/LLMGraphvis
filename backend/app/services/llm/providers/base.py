@@ -1,8 +1,51 @@
 import json
+import uuid
 from abc import ABC, abstractmethod
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
-from .types import LLMMessage, StreamChunk, ToolDefinition
+from .types import (
+    LLMFunctionCallPart,
+    LLMFunctionResponsePart,
+    LLMMessage,
+    StreamChunk,
+    ToolDefinition,
+)
+
+
+def new_tool_call_id(prefix: str = "call") -> str:
+    """A unique id for a tool call the provider streamed without one."""
+    return f"{prefix}_{uuid.uuid4().hex}"
+
+
+def resolve_call_ids(history: List[LLMMessage], prefix: str = "call") -> Dict[int, str]:
+    """The id to send for every call and response part, keyed by `id(part)`.
+
+    A call without an id gets a fresh one. A response without one takes the
+    id of the call at its position in the preceding model message (the engine
+    keeps both in the same order), so a pair stays matched even when one tool
+    is called twice in a batch.
+    """
+    ids: Dict[int, str] = {}
+    previous_calls: List[str] = []
+    for msg in history:
+        if msg.role == "model":
+            previous_calls = []
+            for part in msg.parts:
+                if isinstance(part, LLMFunctionCallPart):
+                    ids[id(part)] = part.call_id or new_tool_call_id(prefix)
+                    previous_calls.append(ids[id(part)])
+        elif msg.role == "tool":
+            responses = [
+                part for part in msg.parts if isinstance(part, LLMFunctionResponsePart)
+            ]
+            for position, part in enumerate(responses):
+                if part.call_id:
+                    ids[id(part)] = part.call_id
+                elif position < len(previous_calls):
+                    ids[id(part)] = previous_calls[position]
+                else:
+                    ids[id(part)] = new_tool_call_id(prefix)
+    return ids
 
 
 def parse_tool_arguments(raw: str) -> Tuple[Dict[str, Any], Optional[str]]:

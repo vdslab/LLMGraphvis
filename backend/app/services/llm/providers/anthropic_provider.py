@@ -4,7 +4,12 @@ from typing import Any, AsyncIterator, List, Optional
 from app.core.logging import get_logger
 
 from ..observations import serialize_observation
-from .base import LLMProvider, parse_tool_arguments
+from .base import (
+    LLMProvider,
+    new_tool_call_id,
+    parse_tool_arguments,
+    resolve_call_ids,
+)
 from .defaults import DEFAULT_CLAUDE_MODEL
 from .types import (
     FunctionCallData,
@@ -104,6 +109,7 @@ class AnthropicProvider(LLMProvider):
           "tool"  -> merged into the preceding "user" turn as tool_result blocks
         """
         messages = []
+        call_ids = resolve_call_ids(history, prefix="toolu")
         for msg in history:
             if msg.role == "model":
                 content = []
@@ -118,7 +124,7 @@ class AnthropicProvider(LLMProvider):
                         content.append(
                             {
                                 "type": "tool_use",
-                                "id": part.call_id or f"call_{part.name}",
+                                "id": call_ids[id(part)],
                                 "name": part.name,
                                 "input": part.args,
                             }
@@ -134,7 +140,7 @@ class AnthropicProvider(LLMProvider):
                         content.append(
                             {
                                 "type": "tool_result",
-                                "tool_use_id": part.call_id or f"call_{part.name}",
+                                "tool_use_id": call_ids[id(part)],
                                 "content": resp,
                             }
                         )
@@ -264,7 +270,7 @@ class AnthropicProvider(LLMProvider):
                         )
                     elif cb.type == "tool_use":
                         pending_tools[event.index] = {
-                            "id": cb.id,
+                            "id": getattr(cb, "id", None) or new_tool_call_id("toolu"),
                             "name": cb.name,
                             "input_str": "",
                         }

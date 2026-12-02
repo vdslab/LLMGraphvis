@@ -352,3 +352,30 @@ async def test_invalid_tool_input_is_flagged_not_emptied():
     call = chunks[0].function_calls[0]
     assert call.args == {}
     assert "not valid JSON" in call.args_error
+
+
+def test_missing_tool_use_ids_are_unique_and_match_their_results():
+    history = [
+        LLMMessage("user", [LLMTextPart("inspect")]),
+        LLMMessage(
+            "model",
+            [
+                LLMFunctionCallPart("node_info", {"node": "a"}),
+                LLMFunctionCallPart("node_info", {"node": "b"}),
+            ],
+        ),
+        LLMMessage(
+            "tool",
+            [
+                LLMFunctionResponsePart("node_info", {"degree": 1}),
+                LLMFunctionResponsePart("node_info", {"degree": 2}),
+            ],
+        ),
+    ]
+
+    messages = _provider()._to_anthropic_messages(history)
+
+    use_ids = [block["id"] for block in messages[1]["content"]]
+    result_ids = [block["tool_use_id"] for block in messages[2]["content"]]
+    assert len(set(use_ids)) == 2
+    assert result_ids == use_ids

@@ -234,3 +234,45 @@ async def test_tool_calls_are_emitted_whatever_the_finish_reason(finish_reason):
     calls = [call for chunk in result for call in chunk.function_calls]
     assert [call.call_id for call in calls] == ["call_1", "call_2"]
     assert calls[0].args == {"network_id": 7}
+
+
+def _two_unnamed_calls_history():
+    return [
+        LLMMessage("user", [LLMTextPart("inspect")]),
+        LLMMessage(
+            "model",
+            [
+                LLMFunctionCallPart("node_info", {"node": "a"}),
+                LLMFunctionCallPart("node_info", {"node": "b"}),
+            ],
+        ),
+        LLMMessage(
+            "tool",
+            [
+                LLMFunctionResponsePart("node_info", {"degree": 1}),
+                LLMFunctionResponsePart("node_info", {"degree": 2}),
+            ],
+        ),
+    ]
+
+
+def test_missing_call_ids_are_unique_and_match_their_results():
+    messages = _provider()._to_openai_messages(_two_unnamed_calls_history(), "s")
+
+    call_ids = [call["id"] for call in messages[2]["tool_calls"]]
+    result_ids = [message["tool_call_id"] for message in messages[3:]]
+    assert len(set(call_ids)) == 2
+    assert result_ids == call_ids
+
+
+@pytest.mark.asyncio
+async def test_streamed_call_without_id_gets_a_unique_one():
+    result = await _collect(
+        [
+            _tool_chunk(0, None, "node_info", '{"node": "a"}'),
+            _tool_chunk(1, None, "node_info", '{"node": "b"}', "tool_calls"),
+        ]
+    )
+
+    ids = [call.call_id for chunk in result for call in chunk.function_calls]
+    assert all(ids) and len(set(ids)) == 2
