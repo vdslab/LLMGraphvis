@@ -23,18 +23,27 @@ export const createTurnSlice = (set, get) => ({
   // Backend pipeline steps for the turn in progress. Kept apart from
   // thinkingMessage on purpose: these are our labels, not model reasoning.
   progressSteps: [],
+  // Bumped whenever a turn begins, ends or is abandoned, so async work that
+  // awaited across one (a resync) can tell the turn it saw is gone.
+  turnSeq: 0,
 
-  beginTurn: () => set({ ...IDLE_TURN, isLoading: true }),
+  beginTurn: () => set((state) => ({
+    ...IDLE_TURN, isLoading: true, turnSeq: state.turnSeq + 1,
+  })),
 
   endTurn: () => {
-    set({ ...IDLE_TURN, isLoading: false, streamingMessageId: null });
+    set((state) => ({
+      ...IDLE_TURN, isLoading: false, streamingMessageId: null, turnSeq: state.turnSeq + 1,
+    }));
     // A message the user wrote while this turn was running goes out now.
     get().dispatchQueued();
   },
 
   // Drop the turn without finishing it: the chat it belonged to is no longer
   // open, so nothing it queued may go out and none of its events will arrive.
-  abandonTurn: () => set({ ...IDLE_TURN, isLoading: false, streamingMessageId: null }),
+  abandonTurn: () => set((state) => ({
+    ...IDLE_TURN, isLoading: false, streamingMessageId: null, turnSeq: state.turnSeq + 1,
+  })),
 
   // A new running step implicitly finishes the previous one, so the backend
   // only has to name what it is starting.

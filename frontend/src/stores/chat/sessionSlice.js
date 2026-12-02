@@ -130,17 +130,24 @@ export const createSessionSlice = (set, get) => {
     resyncMessages: async () => {
       const id = get().chatId;
       if (!id) return;
+      const turnSeq = get().turnSeq;
 
       const res = await getChatMessages(id);
       if (get().chatId !== id) return;
+      // A turn ended or began while the request was out (a terminal event,
+      // then a queued message dispatched): this snapshot predates it.
+      if (get().turnSeq !== turnSeq) return;
 
       const stored = res.data || [];
-      const turnFinished = stored.length > 0 && stored.at(-1).role !== 'user';
+      // A message still being posted is not stored yet, so the stored list
+      // cannot say whether its turn has finished.
+      const posting = get().messages.some((m) => m.status === 'sending');
+      const turnFinished = !posting && stored.length > 0 && stored.at(-1).role !== 'user';
       if (get().isLoading && !turnFinished) return;
 
       // Messages the backend has not seen yet stay on screen.
-      const unsent = get().messages.filter(isUnsent);
-      set({ messages: [...stored, ...unsent] });
+      const local = get().messages.filter((m) => isUnsent(m) || m.status === 'sending');
+      set({ messages: [...stored, ...local] });
       if (get().isLoading) get().endTurn();
       get().refreshUsage();
     },

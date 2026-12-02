@@ -348,6 +348,49 @@ describe('chatStore resync', () => {
     expect(state().isLoading).toBe(true);
     expect(state().messages.map((m) => m.id)).toEqual(['local-1', 'local-2']);
   });
+
+  it('drops a snapshot taken before the turn ended and the next one began', async () => {
+    let respond;
+    api.getChatMessages.mockReturnValue(new Promise((r) => { respond = r; }));
+    api.processMessage.mockResolvedValue({ status: 202 });
+
+    const resync = state().resyncMessages();
+    // The terminal event arrives while the request is out; the queued
+    // message goes out and opens the next turn.
+    state().finalizeStreamingMessage(11, 'answer');
+    await flush();
+    expect(api.processMessage).toHaveBeenCalledWith(1, 'next');
+    const live = state().messages;
+
+    respond({ data: [
+      { id: 10, role: 'user', content: 'q' },
+      { id: 11, role: 'model', content: 'answer' },
+    ] });
+    await resync;
+
+    expect(state().isLoading).toBe(true);
+    expect(state().messages).toBe(live);
+    expect(live.find((m) => m.content === 'next').status).toBe('sent');
+  });
+
+  it('does not end a turn whose message is still being posted', async () => {
+    useChatStore.setState({
+      messages: [
+        { id: 10, role: 'user', content: 'q' },
+        { id: 11, role: 'model', content: 'answer' },
+        { id: 'local-3', localId: 'local-3', role: 'user', content: 'new', status: 'sending' },
+      ],
+    });
+    api.getChatMessages.mockResolvedValue({ data: [
+      { id: 10, role: 'user', content: 'q' },
+      { id: 11, role: 'model', content: 'answer' },
+    ] });
+
+    await state().resyncMessages();
+
+    expect(state().isLoading).toBe(true);
+    expect(state().messages.map((m) => m.content)).toEqual(['q', 'answer', 'new']);
+  });
 });
 
 describe('chatStore switching chats mid-turn', () => {
