@@ -23,12 +23,14 @@ export const createSessionSlice = (set, get) => {
   // Upload and sample load share one import pipeline: the POST is answered 202
   // and SSE completes the turn, so only a rejected request ends it here.
   const startImport = async (request, failureLabel) => {
+    const chatId = get().chatId;
     get().beginTurn();
     try {
       await request();
     } catch (error) {
       console.error(failureLabel, error);
-      get().endTurn();
+      // A turn in the chat opened since then is not this one to end.
+      if (get().chatId === chatId) get().endTurn();
       throw error;
     }
   };
@@ -40,7 +42,17 @@ export const createSessionSlice = (set, get) => {
     chatProvider: null,
     chatModel: null,
 
-    setChatId: (id) => set({ chatId: id }),
+    /**
+     * Open another chat. The turn running in the previous one, its streaming
+     * state and its transcript stay behind: its stream is closed, so no
+     * terminal event will end the turn here, and a message queued there was
+     * written for that chat and must not be sent to this one.
+     */
+    setChatId: (id) => {
+      if (get().chatId === id) return;
+      get().abandonTurn();
+      set({ chatId: id, chatName: null, chatProvider: null, chatModel: null, messages: [] });
+    },
     // Name assigned by the backend (chat_renamed SSE event).
     setChatName: (name) => set({ chatName: name }),
 
@@ -69,7 +81,8 @@ export const createSessionSlice = (set, get) => {
 
     createChat: async (name) => {
       const res = await createChat(name);
-      set({ chatId: res.data.id, chatName: res.data.name ?? null, messages: [] });
+      get().setChatId(res.data.id);
+      set({ chatName: res.data.name ?? null });
       useNetworkStore.getState().setNetworkId(res.data.network_id);
       return res.data;
     },

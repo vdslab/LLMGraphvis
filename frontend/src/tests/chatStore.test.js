@@ -349,3 +349,64 @@ describe('chatStore resync', () => {
     expect(state().messages.map((m) => m.id)).toEqual(['local-1', 'local-2']);
   });
 });
+
+describe('chatStore switching chats mid-turn', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.processMessage.mockResolvedValue({ status: 202 });
+    useChatStore.setState({
+      chatId: 1,
+      isLoading: true,
+      thinkingMessage: 'thinking',
+      runningTool: { name: 'layout_spring', status: 'running' },
+      progressSteps: [{ label: 'step', status: 'running' }],
+      streamingMessageId: 5,
+      pendingToolExecutions: [{ tool_name: 'x', status: 'completed' }],
+      messages: [
+        { id: 'local-1', localId: 'local-1', role: 'user', content: 'q', status: 'sent' },
+        { id: 5, role: 'assistant', content: 'half', isStreaming: true },
+        { id: 'local-2', localId: 'local-2', role: 'user', content: 'next', status: 'queued' },
+      ],
+    });
+  });
+
+  it('leaves the old turn and its queue behind', async () => {
+    state().setChatId(2);
+    await flush();
+
+    expect(state()).toMatchObject({
+      chatId: 2,
+      isLoading: false,
+      thinkingMessage: null,
+      runningTool: null,
+      progressSteps: [],
+      streamingMessageId: null,
+      pendingToolExecutions: [],
+      messages: [],
+    });
+    // The old chat's queued message is not sent to the new chat.
+    expect(api.processMessage).not.toHaveBeenCalled();
+  });
+
+  it('keeps the turn when the same chat is set again', () => {
+    state().setChatId(1);
+
+    expect(state().isLoading).toBe(true);
+    expect(state().messages).toHaveLength(3);
+  });
+
+  it('does not let a send from the old chat close the new chat\'s turn', async () => {
+    useChatStore.setState({ isLoading: false, messages: [] });
+    let fail;
+    api.processMessage.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    state().sendMessage('in chat 1');
+    state().setChatId(2);
+    state().beginTurn();
+    fail(new Error('network'));
+    await flush();
+
+    expect(state().isLoading).toBe(true);
+  });
+});

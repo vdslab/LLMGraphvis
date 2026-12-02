@@ -32,6 +32,10 @@ export const createTurnSlice = (set, get) => ({
     get().dispatchQueued();
   },
 
+  // Drop the turn without finishing it: the chat it belonged to is no longer
+  // open, so nothing it queued may go out and none of its events will arrive.
+  abandonTurn: () => set({ ...IDLE_TURN, isLoading: false, streamingMessageId: null }),
+
   // A new running step implicitly finishes the previous one, so the backend
   // only has to name what it is starting.
   setProgress: ({ label, status }) => set((state) => {
