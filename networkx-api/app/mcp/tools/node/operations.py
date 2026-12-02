@@ -9,6 +9,7 @@ from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
 from app.logic import centrality, edit, exploration, search
 from app.logic import filter as filter_logic
+from app.logic.exploration import MAX_COMPARED_NODES
 from app.logic.utils.graph_builder import build_graph_from_db
 from app.mcp.tools.params import NetworkId
 from app.schemas.filter import AttributeCondition, Range
@@ -23,24 +24,28 @@ def node_search(
     query: Annotated[
         str,
         Field(
-            description="Search string matched against node ID and label (case-insensitive partial match)."
+            description="Search string matched against node ID and label (case-insensitive partial match; `%` and `_` match literally)."
         ),
     ],
     limit: Annotated[
-        int, Field(description="Maximum number of results to return.")
+        int,
+        Field(ge=1, le=100, description="Maximum number of matches to list."),
     ] = 10,
 ) -> str:
     """
     Searches for nodes whose ID or label contains the query string.
 
-    Returns a ranked list of matching nodes with their IDs and labels.
+    Matches are listed best first: an exact ID or label match, then those
+    starting with the query, then the rest, ties broken by ID.
     Use this to find node IDs when you know a name but not the exact ID.
 
     Returns:
-        str: JSON list of matching nodes with id, label, and match info.
+        str: JSON with `nodes` (id, label, and `match`: the label if it
+        contains the query, else the ID), `total` matches and how many were
+        `omitted` beyond `limit`.
     """
     with get_db_context() as db:
-        results = search.search_nodes(network_id, query, limit=limit, db=db)
+        results = search.find_nodes(network_id, query, limit, db)
         return json.dumps(results, default=str)
 
 
@@ -82,7 +87,9 @@ def node_get_top_ranked(
             description="Node attribute to rank by (e.g., 'degree_centrality', 'pagerank', 'betweenness_centrality'). Calculate it first if needed."
         ),
     ],
-    n: Annotated[int, Field(description="Number of top nodes to return.")] = 10,
+    n: Annotated[
+        int, Field(ge=1, le=200, description="Number of top nodes to list.")
+    ] = 10,
     order: Annotated[
         str,
         Field(description="'desc' (highest first, default) or 'asc' (lowest first)."),
@@ -96,11 +103,12 @@ def node_get_top_ranked(
     tool first (e.g., `analysis_degree_centrality`, `analysis_pagerank`).
 
     Returns:
-        str: JSON list of {"node_id": str, "score": float} sorted by score.
+        str: JSON with `nodes` ([{"node_id": str, "score": float}] sorted by
+        score), `total` nodes with a value and how many were `omitted`.
     """
     with get_db_context() as db:
         return json.dumps(
-            centrality.get_top_nodes(network_id, metric, n, order, db), default=str
+            centrality.rank_nodes(network_id, metric, n, order, db), default=str
         )
 
 
@@ -172,7 +180,12 @@ def node_get_neighbors(
     include_attributes: Annotated[
         bool,
         Field(
-            description="If True, include each listed neighbour's attributes (layout coordinates excluded). Costly for many neighbours; prefer node_compare on a few chosen IDs."
+            description=(
+                "If True, include each listed neighbour's attributes (layout "
+                f"coordinates excluded), for at most {MAX_COMPARED_NODES} "
+                "neighbours whatever `limit` says. Costly for many neighbours; "
+                "prefer node_compare on a few chosen IDs."
+            )
         ),
     ] = False,
     limit: Annotated[
@@ -180,7 +193,11 @@ def node_get_neighbors(
         Field(
             ge=1,
             le=500,
-            description="How many neighbours to list, best-connected first. `degree` always reports the full count.",
+            description=(
+                "How many neighbours to list, best-connected first (at most "
+                f"{MAX_COMPARED_NODES} with include_attributes=True). `degree` "
+                "always reports the full count."
+            ),
         ),
     ] = 30,
 ) -> str:
@@ -193,8 +210,9 @@ def node_get_neighbors(
     neighbor_hops=1, edges='incident').
 
     Returns:
-        str: JSON with `degree`, and `neighbors` (id, label, degree, optionally
-        attributes) for the `limit` best-connected neighbours.
+        str: JSON with `degree`, `neighbors` (id, label, degree, optionally
+        attributes) for the best-connected neighbours, how many were
+        `omitted`, and a `note` when include_attributes capped the list.
     """
     with get_db_context() as db:
         from common import models
@@ -207,9 +225,18 @@ def node_get_neighbors(
 
         ranked = sorted(graph[node_id], key=lambda n: (-graph.degree(n), n))
         listed = [n for n in ranked if n != node_id][:limit]
+        note = None
         if include_attributes and listed:
-            rows = exploration.compare_nodes(network_id, db, listed[:25])["nodes"]
-            result = [{"id": n, **rows[n]} for n in listed[:25]]
+            if len(listed) > MAX_COMPARED_NODES:
+                note = (
+                    f"include_attributes lists at most {MAX_COMPARED_NODES} "
+                    f"neighbours; {len(listed) - MAX_COMPARED_NODES} more within "
+                    "`limit` were left out. Call again without include_attributes "
+                    "to list them."
+                )
+                listed = listed[:MAX_COMPARED_NODES]
+            rows = exploration.compare_nodes(network_id, db, listed)["nodes"]
+            result = [{"id": n, **rows[n]} for n in listed]
         else:
             labels = dict(
                 db.query(models.Node.node_id, models.Node.label)
@@ -231,6 +258,7 @@ def node_get_neighbors(
                 "degree": degree,
                 "neighbors": result,
                 "omitted": degree - len(result),
+                **({"note": note} if note else {}),
             },
             default=str,
         )
