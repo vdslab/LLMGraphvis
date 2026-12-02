@@ -25,7 +25,27 @@ def test_every_native_layout_parameter_is_public_or_explained():
         assert native - spec.params <= NATIVE_EXCEPTIONS.keys(), name
         tool = getattr(tools, f"layout_{name}")
         assert spec.params <= set(inspect.signature(tool).parameters), name
-        assert "dim=2" in tool.__doc__ and "store_pos_as" in tool.__doc__
+        # The exceptions are this contract's business, not the model's: tool
+        # docstrings are prompt surface and must not name parameters it
+        # cannot pass.
+        assert "store_pos_as" not in tool.__doc__, name
+        assert "dim=" not in tool.__doc__, name
+
+
+def test_spring_descriptions_quote_the_constants_the_code_uses():
+    """The thresholds were once typed into the descriptions by hand."""
+    from typing import get_args
+
+    from app.logic.layouts import force_directed
+
+    described = " ".join(
+        meta.description
+        for param in inspect.signature(tools.layout_spring).parameters.values()
+        for meta in get_args(param.annotation)[1:]
+        if getattr(meta, "description", None)
+    )
+    assert f"{force_directed.SPRING_ENERGY_FROM}+ nodes" in described
+    assert f"after {force_directed.SPRING_SHORT_ITERATIONS} iterations" in described
 
 
 def test_explicit_null_seed_reaches_networkx(db):

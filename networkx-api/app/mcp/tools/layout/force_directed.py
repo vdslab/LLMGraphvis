@@ -7,6 +7,10 @@ from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
 from app.logic import layout
+from app.logic.layouts.force_directed import (
+    SPRING_ENERGY_FROM,
+    SPRING_SHORT_ITERATIONS,
+)
 from app.mcp.tools.params import LayoutForceRecompute, NetworkId
 
 logger = logging.getLogger(__name__)
@@ -149,12 +153,10 @@ def layout_forceatlas2(
     `layout_quality` says how readable the drawing is, and `layout_suggest_parameters`
     searches for parameters that fix the issues it lists.
 
-    Returns:
-        str: Status message.
-    Coordinates are fixed to 2D (NetworkX dim=2). NetworkX store_pos_as is
-    replaced by database attributes named after the layout: <layout>_x/y.
     Omitted/null tuning parameters use app defaults unless stated otherwise.
 
+    Returns:
+        str: Status message.
     """
     with get_db_context() as db:
         overrides = {
@@ -192,7 +194,16 @@ def layout_spring(
         Optional[int],
         Field(
             ge=1,
-            description="Number of iterations. Defaults to auto from graph size (from the largest part's size when the graph is packed by part). More is not always better: on trees and sparse graphs long runs can pile leaves onto each other, so fewer iterations may reduce overlap. With pack_components, a part of 500+ nodes treats this as an upper bound: it keeps its state after 50 iterations when that measures more readable than the full run.",
+            description=(
+                "Number of iterations. Defaults to auto from graph size (from the "
+                "largest part's size when the graph is packed by part). More is not "
+                "always better: on trees and sparse graphs long runs can pile leaves "
+                "onto each other, so fewer iterations may reduce overlap. With "
+                f"pack_components, a part of {SPRING_ENERGY_FROM}+ nodes treats this "
+                "as an upper bound: it keeps its state after "
+                f"{SPRING_SHORT_ITERATIONS} iterations when that measures more "
+                "readable than the full run."
+            ),
         ),
     ] = None,
     k: Annotated[
@@ -212,14 +223,22 @@ def layout_spring(
     method: Annotated[
         Optional[str],
         Field(
-            description="Force computation method: 'auto' (default: 'force' below 500 nodes, 'energy' from 500; with pack_components decided per part by the part's size), 'energy' (energy minimization with per-component gravity), or 'force' (Fruchterman-Reingold force simulation)."
+            description=(
+                f"Force computation method: 'auto' (default: 'force' below "
+                f"{SPRING_ENERGY_FROM} nodes, 'energy' from {SPRING_ENERGY_FROM}; "
+                "with pack_components decided per part by the part's size), "
+                "'energy' (energy minimization with per-component gravity), or "
+                "'force' (Fruchterman-Reingold force simulation)."
+            )
         ),
     ] = None,
     gravity: Annotated[
         Optional[float],
         Field(
             ge=0,
-            description="Pull of each connected component toward the center. Higher keeps separate parts close to the rest, so they stop squeezing the drawing; that matters only with pack_components=False, since packing places the parts itself. Only used by the 'energy' method, which runs when method='energy' or when 'auto' picks it (500+ nodes). Under method='force' it has no effect.",
+            description="Pull of each connected component toward the center. Higher keeps separate parts close to the rest, so they stop squeezing the drawing; that matters only with pack_components=False, since packing places the parts itself. Only used by the 'energy' method, which runs when method='energy' or when "
+            f"'auto' picks it ({SPRING_ENERGY_FROM}+ nodes). Under method='force' it "
+            "has no effect.",
         ),
     ] = None,
     pack_components: Annotated[
@@ -274,12 +293,10 @@ def layout_spring(
     `layout_quality` says how readable the drawing is, and `layout_suggest_parameters`
     searches for parameters that fix the issues it lists.
 
-    Returns:
-        str: Status message.
-    Coordinates are fixed to 2D (NetworkX dim=2). NetworkX store_pos_as is
-    replaced by database attributes named after the layout: <layout>_x/y.
     Omitted/null tuning parameters use app defaults unless stated otherwise.
 
+    Returns:
+        str: Status message.
     """
     with get_db_context() as db:
         overrides = {
@@ -371,12 +388,10 @@ def layout_arf(
     `layout_quality` says how readable the drawing is, and `layout_suggest_parameters`
     searches for parameters that fix the issues it lists.
 
-    Returns:
-        str: Status message.
-    Coordinates are fixed to 2D (NetworkX dim=2). NetworkX store_pos_as is
-    replaced by database attributes named after the layout: <layout>_x/y.
     Omitted/null tuning parameters use app defaults unless stated otherwise.
 
+    Returns:
+        str: Status message.
     """
     with get_db_context() as db:
         overrides = {

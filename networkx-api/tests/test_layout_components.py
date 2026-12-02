@@ -145,7 +145,7 @@ class TestSpring:
 
         monkeypatch.setattr(force_directed.nx, "spring_layout", spy)
         monkeypatch.setattr(force_directed, "evaluate", fake_evaluate)
-        H = nx.cycle_graph(force_directed._SPRING_ENERGY_FROM)
+        H = nx.cycle_graph(force_directed.SPRING_ENERGY_FROM)
         got = force_directed._spring_part(
             H, {"iterations": 60, "seed": 1}, H.number_of_nodes()
         )

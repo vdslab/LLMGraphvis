@@ -46,12 +46,10 @@ def layout_circular(
 
     After calling this, use `visualization_generate` to render the result.
 
-    Returns:
-        str: Status message.
-    Coordinates are fixed to 2D (NetworkX dim=2). NetworkX store_pos_as is
-    replaced by database attributes named after the layout: <layout>_x/y.
     Omitted/null tuning parameters use app defaults unless stated otherwise.
 
+    Returns:
+        str: Status message.
     """
     with get_db_context() as db:
         overrides = {"scale": scale, "center": center}
@@ -94,12 +92,10 @@ def layout_shell(
 
     After calling this, use `visualization_generate` to render the result.
 
-    Returns:
-        str: Status message.
-    Coordinates are fixed to 2D (NetworkX dim=2). NetworkX store_pos_as is
-    replaced by database attributes named after the layout: <layout>_x/y.
     Omitted/null tuning parameters use app defaults unless stated otherwise.
 
+    Returns:
+        str: Status message.
     """
     with get_db_context() as db:
         overrides = {
@@ -147,12 +143,10 @@ def layout_spiral(
 
     After calling this, use `visualization_generate` to render the result.
 
-    Returns:
-        str: Status message.
-    Coordinates are fixed to 2D (NetworkX dim=2). NetworkX store_pos_as is
-    replaced by database attributes named after the layout: <layout>_x/y.
     Omitted/null tuning parameters use app defaults unless stated otherwise.
 
+    Returns:
+        str: Status message.
     """
     with get_db_context() as db:
         overrides = {
@@ -197,12 +191,10 @@ def layout_random(
 
     After calling this, use `visualization_generate` to render the result.
 
-    Returns:
-        str: Status message.
-    Coordinates are fixed to 2D (NetworkX dim=2). NetworkX store_pos_as is
-    replaced by database attributes named after the layout: <layout>_x/y.
     Omitted/null tuning parameters use app defaults unless stated otherwise.
 
+    Returns:
+        str: Status message.
     """
     with get_db_context() as db:
         overrides = {"seed": seed, "center": center}
