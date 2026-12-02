@@ -17,7 +17,7 @@ def test_parallel_import_rejected_before_any_write(db):
 
 
 def test_hyphenated_node_ids_do_not_collide_on_edge_id(db):
-    """"a-b"->"c" and "a"->"b-c" both spelled edge id "a-b-c".
+    """Edges "a-b"->"c" and "a"->"b-c" both spelled edge id "a-b-c".
 
     The second insert then broke the per-network uniqueness of edge ids, and
     the in-memory map keyed by that string sent both edges' attributes to one.

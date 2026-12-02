@@ -444,9 +444,7 @@ def initial_layout_name(node_count: int) -> str:
     return "forceatlas2" if fa2_settles(node_count) else "spring"
 
 
-def calculate_initial_layout(
-    network_id: int, db: Session, commit: bool = True
-) -> dict:
+def calculate_initial_layout(network_id: int, db: Session, commit: bool = True) -> dict:
     """Compute the first layout of a network: uploaded, or newly extracted.
 
     Returns `calculate_layout`'s summary; its `layout_name` says which one ran.
