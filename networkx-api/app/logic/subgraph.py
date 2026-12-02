@@ -7,9 +7,11 @@ from app.core.logging import get_logger
 from common import models
 
 from .layout import calculate_initial_layout
+from .style_service import StyleService
 from .utils.attribute_copier import AttributeCopier
 from .utils.graph_builder import build_graph_from_db
 from .utils.node_utils import resolve_node_id
+from .visualization_builder.data import fetch_node_data
 
 logger = get_logger(__name__)
 
@@ -75,9 +77,11 @@ def create_subgraph_from_nodes(
         db: Database session.
         suffix: Name of the new network. The default "Subgraph" instead names
             it after the node ids.
-        preserve_layout: If True, copies 'x' and 'y' attributes to keep node
-            positions ("Cutout View"). If False, excludes them, forcing a new
-            layout calculation ("Fresh View").
+        preserve_layout: If True, copies the current layout's coordinates and
+            the styles, with the attributes those styles read, so the child
+            looks like the part of the parent it was cut from ("Cutout View").
+            If False, excludes them, forcing a new layout calculation
+            ("Fresh View").
         description: Description stored on the new network.
         initialize_layout: Whether to compute a ForceAtlas2 layout for the
             new network when the layout is not preserved.
@@ -166,6 +170,14 @@ def create_subgraph_from_nodes(
         if layout_y in excluded_attrs:
             excluded_attrs.remove(layout_y)
 
+    if preserve_layout:
+        # The inherited style configs name attributes (often derived ones such
+        # as a community or a centrality); without them the child cannot be
+        # drawn. Their values are the parent's, kept with their provenance but
+        # without a cache stamp, so recomputing on the child replaces them.
+        styled = _style_attribute_names(source_network)
+        excluded_attrs = [name for name in excluded_attrs if name not in styled]
+
     copier = AttributeCopier(db)
     copier.copy_attributes(
         source_network_id,
@@ -174,6 +186,9 @@ def create_subgraph_from_nodes(
         edge_map,
         excluded_attributes=excluded_attrs,
     )
+    if preserve_layout:
+        _fit_inherited_color_map(db, new_network)
+        db.commit()
 
     # 7. Calculate Initial Layout (only if NOT preserved)
     if not preserve_layout and initialize_layout:
@@ -226,6 +241,47 @@ def _find_same_subgraph(
 
 
 # --- High Level Helpers ---
+
+
+def _style_attribute_names(network: models.Network) -> Set[str]:
+    """Attribute names the network's saved style configs read when drawn."""
+    names = StyleService.collect_required_attributes(
+        [
+            network.last_node_size_config,
+            network.last_node_color_config,
+            network.last_node_label_config,
+            network.last_edge_width_config,
+            network.last_edge_color_config,
+        ]
+    )
+    rank_by = (network.last_node_label_config or {}).get("rank_by")
+    if rank_by:
+        names.add(rank_by)
+    return names
+
+
+def _fit_inherited_color_map(db: Session, network: models.Network) -> None:
+    """Keep only the categories the child still has in its inherited colour map.
+
+    The parent's map pins one colour per category. A category the child lacks
+    would be rejected as unknown when the child is drawn; the categories it
+    keeps keep the parent's colours.
+    """
+    config = network.last_node_color_config
+    if not config or not config.get("attribute"):
+        return
+    color_map = config.get("color_map")
+    if not isinstance(color_map, dict) or not color_map:
+        return
+    attr_map, values = fetch_node_data(db, network.id, {config["attribute"]})
+    attr_id = attr_map.get(config["attribute"])
+    if attr_id is None:
+        return
+    present = {str(row[attr_id]) for row in values.values() if attr_id in row}
+    network.last_node_color_config = {
+        **config,
+        "color_map": {k: c for k, c in color_map.items() if k in present},
+    }
 
 
 def _determine_subgraph_name(node_ids: List[str], suffix: str) -> str:
