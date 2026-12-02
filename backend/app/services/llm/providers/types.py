@@ -19,6 +19,9 @@ class FunctionCallData:
     args: Dict[str, Any]
     call_id: Optional[str] = None
     thought_signature: Optional[bytes] = None
+    # Set when the provider's raw arguments could not be parsed; `args` is then
+    # empty and the call is reported back to the model instead of run.
+    args_error: Optional[str] = None
 
 
 @dataclass
@@ -84,6 +87,8 @@ class StreamChunk:
     thought: Optional[str] = None
     function_calls: List[FunctionCallData] = field(default_factory=list)
     usage: Optional[UsageData] = None
+    # A finished native reasoning block to replay verbatim (see LLMThinkingPart).
+    thinking_part: Optional["LLMThinkingPart"] = None
 
 
 # --- History message part types ---
@@ -92,6 +97,22 @@ class StreamChunk:
 @dataclass
 class LLMTextPart:
     text: str
+
+
+@dataclass
+class LLMThinkingPart:
+    """A native reasoning block, replayed to its provider unchanged.
+
+    Anthropic rejects a tool_result whose preceding assistant turn lost the
+    thinking blocks it was generated with, and verifies each by `signature`.
+    `redacted_data` holds the encrypted payload of a `redacted_thinking`
+    block, whose `thinking` stays empty. Providers that have no such block
+    ignore this part; the chat panel's `<thought>` markup is separate.
+    """
+
+    thinking: str = ""
+    signature: Optional[str] = None
+    redacted_data: Optional[str] = None
 
 
 @dataclass
@@ -111,7 +132,9 @@ class LLMFunctionResponsePart:
     )
 
 
-LLMPart = Union[LLMTextPart, LLMFunctionCallPart, LLMFunctionResponsePart]
+LLMPart = Union[
+    LLMTextPart, LLMThinkingPart, LLMFunctionCallPart, LLMFunctionResponsePart
+]
 
 
 @dataclass

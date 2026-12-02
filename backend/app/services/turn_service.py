@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core import database
 from app.core.logging import get_logger
 from app.services import llm as llm_service
-from app.services.llm import emitters, titles
+from app.services.llm import emitters, service, titles
 from app.services.llm import usage as llm_usage
 from app.services.llm.providers.types import UsageData
 from common import models
@@ -113,9 +113,10 @@ def _tool_calls(execution_log: Optional[list]) -> Iterator[Tuple[dict, dict]]:
             yield step, tool_call
 
 
-def _store_tool_executions(
+def _add_tool_executions(
     db: Session, message_id: int, execution_log: Optional[list]
 ) -> None:
+    """Add the turn's tool executions to the session; the caller commits."""
     for step, call in _tool_calls(execution_log):
         db.add(
             models.ToolExecution(
@@ -132,7 +133,6 @@ def _store_tool_executions(
                 completed_at=call.get("completed_at"),
             )
         )
-    db.commit()
 
 
 def _isoformat(moment: Any) -> Optional[str]:
@@ -156,6 +156,40 @@ def _tool_executions_payload(execution_log: Optional[list]) -> list[dict]:
     ]
 
 
+def _store_reply(
+    db: Session,
+    chat_id: int,
+    reply_text: str,
+    execution_log: Optional[list],
+    total_usage: UsageData,
+    provider_name: str,
+    model_name: str,
+) -> int:
+    """Store the reply, its usage and its tool executions in one transaction.
+
+    A failure stores none of them, so the failure reply that follows is the
+    chat's only reply to the turn. Returns the reply's id.
+    """
+    try:
+        message = models.ChatMessage(chat_id=chat_id, role="model", content=reply_text)
+        db.add(message)
+        db.flush()
+        llm_usage.record_usage(
+            db,
+            total_usage,
+            provider=provider_name,
+            model=model_name,
+            chat_id=chat_id,
+            message_id=message.id,
+        )
+        _add_tool_executions(db, message.id, execution_log)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return message.id
+
+
 async def handle_process_background(
     chat_id: int, user_message: str, resumed_from_input: bool = False
 ) -> None:
@@ -166,65 +200,67 @@ async def handle_process_background(
     )
     db = database.SessionLocal()
     try:
-        (
-            reply_text,
-            execution_log,
-            total_usage,
-            provider_name,
-            model_name,
-        ) = await llm_service.process_chat(
-            chat_id,
-            user_message,
-            db,
-            resumed_from_input=resumed_from_input,
-        )
-        queue = await llm_service.get_event_queue(chat_id)
-
-        if not reply_text:
-            # Even an empty response must emit a terminal event, otherwise the
-            # frontend stream stays in the loading state forever.
-            logger.warning(f"Empty LLM response for chat_id={chat_id}")
-            # The tokens were still spent; keep them attributed to the chat.
-            _record_usage(db, total_usage, provider_name, model_name, chat_id)
-            await emitters.emit_message_complete(
-                queue, {"id": None, "content": None, "tool_executions": []}
+        try:
+            (
+                reply_text,
+                execution_log,
+                total_usage,
+                provider_name,
+                model_name,
+            ) = await llm_service.process_chat(
+                chat_id,
+                user_message,
+                db,
+                resumed_from_input=resumed_from_input,
             )
+            queue = await llm_service.get_event_queue(chat_id)
+
+            if not reply_text:
+                # Even an empty response must emit a terminal event, otherwise
+                # the frontend stream stays in the loading state forever.
+                logger.warning(f"Empty LLM response for chat_id={chat_id}")
+                # The tokens were still spent; keep them attributed to the chat.
+                _record_usage(db, total_usage, provider_name, model_name, chat_id)
+                await emitters.emit_message_complete(
+                    queue, {"id": None, "content": None, "tool_executions": []}
+                )
+                return
+
+            message_id = _store_reply(
+                db,
+                chat_id,
+                reply_text,
+                execution_log,
+                total_usage,
+                provider_name,
+                model_name,
+            )
+            logger.info(f"Saved assistant message for chat_id={chat_id}")
+        except Exception as e:
+            # A background task has no caller to raise to: the user is told,
+            # and the failure is kept in the chat.
+            await _report_turn_failure(chat_id, e)
             return
 
-        message = models.ChatMessage(chat_id=chat_id, role="model", content=reply_text)
-        db.add(message)
-        db.commit()
-        db.refresh(message)
-        _record_usage(
-            db,
-            total_usage,
-            provider_name,
-            model_name,
-            chat_id,
-            message_id=message.id,
-        )
-        _store_tool_executions(db, message.id, execution_log)
-        logger.info(f"Saved assistant message for chat_id={chat_id}")
-
-        await emitters.emit_message_complete(
-            queue,
-            {
-                "id": message.id,
-                "content": message.content,
-                "tool_executions": _tool_executions_payload(execution_log),
-            },
-        )
-
-        # Name the chat from what it turned out to be about. Runs after the
-        # turn is already reported as complete, so a slow or failing title
-        # call cannot delay the answer.
-        await _maybe_autoname_chat(
-            db, chat_id, user_message, reply_text, provider_name, model_name
-        )
-    except Exception as e:
-        # A background task has no caller to raise to: the user is told, and
-        # the failure is kept in the chat.
-        await _report_turn_failure(chat_id, e)
+        # The reply is stored: nothing from here on may report the turn as
+        # failed, which would store a second reply beside it.
+        try:
+            await emitters.emit_message_complete(
+                queue,
+                {
+                    "id": message_id,
+                    "content": reply_text,
+                    "tool_executions": _tool_executions_payload(execution_log),
+                },
+            )
+            # Name the chat from what it turned out to be about. Runs after the
+            # turn is already reported as complete, so a slow or failing title
+            # call cannot delay the answer.
+            await _maybe_autoname_chat(
+                db, chat_id, user_message, reply_text, provider_name, model_name
+            )
+        except Exception:
+            logger.exception(f"Post-reply work failed for chat_id={chat_id}")
     finally:
         db.close()
 
@@ -237,17 +273,14 @@ async def _report_turn_failure(chat_id: int, error: Exception) -> None:
     """
     logger.exception(f"Error in process background task: {error}")
     queue = await llm_service.get_event_queue(chat_id)
-    await emitters.emit_agent_error(queue, error)
+    await emitters.emit_agent_error(queue, RuntimeError(service.INTERNAL_ERROR_SUMMARY))
 
     db = database.SessionLocal()
     try:
         message = models.ChatMessage(
             chat_id=chat_id,
             role="model",
-            content=(
-                "I encountered an internal error while processing your request: "
-                f"{error}"
-            ),
+            content=service.internal_error_reply(error),
         )
         db.add(message)
         db.commit()

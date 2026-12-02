@@ -167,3 +167,112 @@ async def test_streams_text_tools_and_usage():
     assert kwargs["stream"] is True
     assert kwargs["stream_options"] == {"include_usage": True}
     assert kwargs["tools"] is None
+
+
+def _tool_chunk(index, call_id, name, arguments, finish_reason=None):
+    call = SimpleNamespace(
+        index=index,
+        id=call_id,
+        function=SimpleNamespace(name=name, arguments=arguments),
+    )
+    return SimpleNamespace(
+        usage=None,
+        choices=[
+            SimpleNamespace(
+                delta=SimpleNamespace(content=None, tool_calls=[call]),
+                finish_reason=finish_reason,
+            )
+        ],
+    )
+
+
+async def _collect(chunks):
+    completions = SimpleNamespace(create=AsyncMock(return_value=_AsyncStream(chunks)))
+    client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+    provider = _provider(client)
+    return [
+        chunk
+        async for chunk in provider.generate(
+            [LLMMessage("user", [LLMTextPart("inspect")])], [], "system"
+        )
+    ]
+
+
+@pytest.mark.asyncio
+async def test_invalid_tool_arguments_are_flagged_not_emptied():
+    result = await _collect(
+        [_tool_chunk(0, "call_1", "network_info", '{"network_id": ', "tool_calls")]
+    )
+
+    call = result[0].function_calls[0]
+    assert call.args == {}
+    assert "not valid JSON" in call.args_error
+
+
+@pytest.mark.asyncio
+async def test_valid_tool_arguments_carry_no_error():
+    result = await _collect(
+        [_tool_chunk(0, "call_1", "network_info", '{"network_id": 7}', "tool_calls")]
+    )
+
+    call = result[0].function_calls[0]
+    assert call.args == {"network_id": 7}
+    assert call.args_error is None
+
+
+@pytest.mark.parametrize("finish_reason", ["stop", None])
+@pytest.mark.asyncio
+async def test_tool_calls_are_emitted_whatever_the_finish_reason(finish_reason):
+    """LM Studio may finish a tool-calling response with "stop", or not at all."""
+    result = await _collect(
+        [
+            _tool_chunk(0, "call_1", "network_info", '{"network_id": 7}'),
+            _tool_chunk(1, "call_2", "node_list", "{}", finish_reason),
+        ]
+    )
+
+    calls = [call for chunk in result for call in chunk.function_calls]
+    assert [call.call_id for call in calls] == ["call_1", "call_2"]
+    assert calls[0].args == {"network_id": 7}
+
+
+def _two_unnamed_calls_history():
+    return [
+        LLMMessage("user", [LLMTextPart("inspect")]),
+        LLMMessage(
+            "model",
+            [
+                LLMFunctionCallPart("node_info", {"node": "a"}),
+                LLMFunctionCallPart("node_info", {"node": "b"}),
+            ],
+        ),
+        LLMMessage(
+            "tool",
+            [
+                LLMFunctionResponsePart("node_info", {"degree": 1}),
+                LLMFunctionResponsePart("node_info", {"degree": 2}),
+            ],
+        ),
+    ]
+
+
+def test_missing_call_ids_are_unique_and_match_their_results():
+    messages = _provider()._to_openai_messages(_two_unnamed_calls_history(), "s")
+
+    call_ids = [call["id"] for call in messages[2]["tool_calls"]]
+    result_ids = [message["tool_call_id"] for message in messages[3:]]
+    assert len(set(call_ids)) == 2
+    assert result_ids == call_ids
+
+
+@pytest.mark.asyncio
+async def test_streamed_call_without_id_gets_a_unique_one():
+    result = await _collect(
+        [
+            _tool_chunk(0, None, "node_info", '{"node": "a"}'),
+            _tool_chunk(1, None, "node_info", '{"node": "b"}', "tool_calls"),
+        ]
+    )
+
+    ids = [call.call_id for chunk in result for call in chunk.function_calls]
+    assert all(ids) and len(set(ids)) == 2

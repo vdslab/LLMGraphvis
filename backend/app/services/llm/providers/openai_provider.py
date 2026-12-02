@@ -5,7 +5,12 @@ from typing import AsyncIterator, List, Optional
 from app.core.logging import get_logger
 
 from ..observations import serialize_observation
-from .base import LLMProvider
+from .base import (
+    LLMProvider,
+    new_tool_call_id,
+    parse_tool_arguments,
+    resolve_call_ids,
+)
 from .defaults import DEFAULT_OPENAI_MODEL
 from .types import (
     FunctionCallData,
@@ -19,6 +24,31 @@ from .types import (
 )
 
 logger = get_logger(__name__)
+
+
+def _take_tool_calls(pending_tools: dict) -> List[FunctionCallData]:
+    """The accumulated tool-call deltas as calls, in index order; clears them."""
+    calls = []
+    for index in sorted(pending_tools):
+        pending = pending_tools[index]
+        args, args_error = parse_tool_arguments(pending["arguments"])
+        if args_error:
+            logger.warning(
+                "OpenAI returned invalid tool arguments for %s: %s",
+                pending["name"],
+                args_error,
+            )
+        calls.append(
+            FunctionCallData(
+                name=pending["name"],
+                args=args,
+                # Some compatible servers (LM Studio) omit the id.
+                call_id=pending["id"] or new_tool_call_id(),
+                args_error=args_error,
+            )
+        )
+    pending_tools.clear()
+    return calls
 
 
 class OpenAIProvider(LLMProvider):
@@ -36,6 +66,7 @@ class OpenAIProvider(LLMProvider):
         self, history: List[LLMMessage], system_instruction: str
     ) -> List[dict]:
         messages = [{"role": "system", "content": system_instruction}]
+        call_ids = resolve_call_ids(history)
 
         for msg in history:
             if msg.role == "model":
@@ -46,7 +77,7 @@ class OpenAIProvider(LLMProvider):
                 )
                 tool_calls = [
                     {
-                        "id": part.call_id or f"call_{part.name}",
+                        "id": call_ids[id(part)],
                         "type": "function",
                         "function": {
                             "name": part.name,
@@ -70,7 +101,7 @@ class OpenAIProvider(LLMProvider):
                     messages.append(
                         {
                             "role": "tool",
-                            "tool_call_id": part.call_id or f"call_{part.name}",
+                            "tool_call_id": call_ids[id(part)],
                             "content": response,
                         }
                     )
@@ -164,24 +195,12 @@ class OpenAIProvider(LLMProvider):
                         if getattr(function, "arguments", None):
                             pending["arguments"] += function.arguments
 
-                if getattr(choice, "finish_reason", None) == "tool_calls":
-                    for index in sorted(pending_tools):
-                        pending = pending_tools[index]
-                        try:
-                            args = json.loads(pending["arguments"] or "{}")
-                        except json.JSONDecodeError:
-                            logger.warning(
-                                "OpenAI returned invalid tool arguments for %s",
-                                pending["name"],
-                            )
-                            args = {}
-                        yield StreamChunk(
-                            function_calls=[
-                                FunctionCallData(
-                                    name=pending["name"],
-                                    args=args,
-                                    call_id=pending["id"],
-                                )
-                            ]
-                        )
-                    pending_tools.clear()
+                # Any finish reason ends the choice: LM Studio and other
+                # compatible servers may report "stop" after tool calls.
+                if getattr(choice, "finish_reason", None):
+                    for call in _take_tool_calls(pending_tools):
+                        yield StreamChunk(function_calls=[call])
+
+        # A stream may also end without any finish reason.
+        for call in _take_tool_calls(pending_tools):
+            yield StreamChunk(function_calls=[call])

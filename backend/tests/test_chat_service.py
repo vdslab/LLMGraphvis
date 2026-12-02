@@ -159,3 +159,91 @@ def test_error_block_keeps_quotes_out_of_the_title_attribute():
 
     block = markup.error_block('Bad "name"\nhere', "summary")
     assert block.splitlines()[0] == ":::error{title=\"Bad 'name' here\"}"
+
+
+_TOOL_LOG = [
+    {
+        "step_type": "tool_execution",
+        "thought": "",
+        "tool_calls": [{"name": "network_info", "args": {}, "status": "completed"}],
+    }
+]
+
+
+def _run_turn(process_result, sessions, queue):
+    from contextlib import ExitStack
+
+    stack = ExitStack()
+    stack.enter_context(
+        patch(
+            "app.services.llm.process_chat",
+            new_callable=AsyncMock,
+            return_value=process_result,
+        )
+    )
+    stack.enter_context(
+        patch(
+            "app.services.llm.get_event_queue",
+            new_callable=AsyncMock,
+            return_value=queue,
+        )
+    )
+    stack.enter_context(
+        patch("app.core.database.SessionLocal", side_effect=list(sessions))
+    )
+    return stack
+
+
+@pytest.mark.asyncio
+async def test_reply_usage_and_tool_executions_commit_together():
+    db = MagicMock()
+    usage = UsageData(input_tokens=10, output_tokens=5)
+    with (
+        _run_turn(("Done", _TOOL_LOG, usage, "google", "m"), [db], AsyncMock()),
+        patch.object(turn_service, "_maybe_autoname_chat", AsyncMock()),
+    ):
+        await turn_service.handle_process_background(1, "hi")
+
+    db.commit.assert_called_once()
+    added = [type(call.args[0]).__name__ for call in db.add.call_args_list]
+    assert added == ["ChatMessage", "LlmUsage", "ToolExecution"]
+
+
+@pytest.mark.asyncio
+async def test_storage_failure_leaves_one_sanitized_failure_reply():
+    turn_db = MagicMock()
+    turn_db.commit.side_effect = RuntimeError("INSERT ... password=secret")
+    failure_db = MagicMock()
+    queue = AsyncMock()
+    with _run_turn(
+        ("Done", _TOOL_LOG, UsageData(), "google", "m"), [turn_db, failure_db], queue
+    ):
+        await turn_service.handle_process_background(1, "hi")
+
+    turn_db.rollback.assert_called_once()
+    failure_reply = failure_db.add.call_args.args[0]
+    assert failure_reply.content.startswith(':::error{title="RuntimeError"}')
+    assert "secret" not in failure_reply.content
+    events = [call.args[0] for call in queue.put.call_args_list]
+    assert [event["event"] for event in events] == ["agent_error", "message_complete"]
+    assert all("secret" not in str(event["data"]) for event in events)
+
+
+@pytest.mark.asyncio
+async def test_autoname_failure_does_not_report_the_turn_as_failed():
+    db = MagicMock()
+    queue = AsyncMock()
+    with (
+        _run_turn(("Done", [], UsageData(), "google", "m"), [db], queue),
+        patch.object(
+            turn_service,
+            "_maybe_autoname_chat",
+            AsyncMock(side_effect=RuntimeError("title failed")),
+        ),
+        patch.object(turn_service, "_report_turn_failure", AsyncMock()) as report,
+    ):
+        await turn_service.handle_process_background(1, "hi")
+
+    report.assert_not_called()
+    db.close.assert_called_once()
+    assert queue.put.call_args.args[0]["event"] == "message_complete"

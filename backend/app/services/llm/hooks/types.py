@@ -114,6 +114,8 @@ class HookContext:
     tool_name: Optional[str] = None
     args: Dict[str, Any] = field(default_factory=dict)
     result: Any = None
+    # TOOL_ERROR: the tool's error. TURN_END: the exception that failed the
+    # turn, or None when it completed.
     error: Optional[str] = None
 
     # POST_TOOL: set by a handler that has already rendered for this call, so

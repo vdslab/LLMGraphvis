@@ -18,6 +18,7 @@ from .providers.types import (
     LLMFunctionResponsePart,
     LLMMessage,
     LLMTextPart,
+    LLMThinkingPart,
     StreamChunk,
     ToolDefinition,
     TurnUsage,
@@ -101,12 +102,17 @@ class GraphVisAgent:
         self,
         stream: AsyncIterator[StreamChunk],
         queue: Any,
-    ) -> Tuple[str, str, List[FunctionCallData], UsageData]:
-        """Consume a provider stream, emit SSE events, and collect results."""
+    ) -> Tuple[str, str, List[FunctionCallData], UsageData, List[LLMThinkingPart]]:
+        """Consume a provider stream, emit SSE events, and collect results.
+
+        The last element is the native reasoning blocks to replay with this
+        response's tool calls (see LLMThinkingPart); empty for most providers.
+        """
         text_content = ""
         thought_content = ""
         function_calls: List[FunctionCallData] = []
         usage = UsageData()
+        thinking_parts: List[LLMThinkingPart] = []
 
         async for chunk in stream:
             if chunk.thought:
@@ -117,12 +123,14 @@ class GraphVisAgent:
                 await self._emit_message_chunk(queue, chunk.text)
             if chunk.function_calls:
                 function_calls.extend(chunk.function_calls)
+            if chunk.thinking_part:
+                thinking_parts.append(chunk.thinking_part)
             if chunk.usage:
                 # A single generate() call typically yields usage once, at the end,
                 # but sum defensively in case a provider yields it more than once.
                 usage.add(chunk.usage)
 
-        return text_content, thought_content, function_calls, usage
+        return text_content, thought_content, function_calls, usage, thinking_parts
 
     async def process_turn(
         self,
@@ -194,34 +202,37 @@ class GraphVisAgent:
             hook_blocks=len(hook_blocks),
         )
 
-        # 1. Prepare Tools
-        tool_catalog = ToolCatalog(await self._get_all_tools())
-        # An answered question resumes the same task, so this turn starts from
-        # the exposure the asking turn had earned rather than from the three
-        # discovery tools. Every other turn starts fresh. See ADR 0014.
-        restore = (
-            inputs.restore_activation(self.db, chat_id, turn_state["network_id"])
-            if resumed_from_input
-            else set()
-        )
-        # Tuning is done in words on any turn: `inject_active_tuning` names the
-        # tools that needs (ADR 0016).
-        restore = restore | set(turn_state.get("tuning_tools") or ())
-        tool_catalog.initialize_turn(turn_state, restore=restore)
-        initial_tools = self._tools_for_generation(
-            tool_catalog, turn_state, iteration=0
-        )
-
-        # Log what is being sent to the LLM
-        self._log_history(history, iteration=0)
-
-        # 2. Initial generation stream
-        initial_stream = self.provider.generate(
-            history, initial_tools, self.system_instruction
-        )
-
-        # 3. Enter Tool Execution Loop within Session Scope
+        # TURN_END runs for a failed turn too, so its audit summary is never
+        # missing; `error` tells the hooks the turn failed.
+        turn_error: Optional[BaseException] = None
         try:
+            # 1. Prepare Tools
+            tool_catalog = ToolCatalog(await self._get_all_tools())
+            # An answered question resumes the same task, so this turn starts from
+            # the exposure the asking turn had earned rather than from the three
+            # discovery tools. Every other turn starts fresh. See ADR 0014.
+            restore = (
+                inputs.restore_activation(self.db, chat_id, turn_state["network_id"])
+                if resumed_from_input
+                else set()
+            )
+            # Tuning is done in words on any turn: `inject_active_tuning` names the
+            # tools that needs (ADR 0016).
+            restore = restore | set(turn_state.get("tuning_tools") or ())
+            tool_catalog.initialize_turn(turn_state, restore=restore)
+            initial_tools = self._tools_for_generation(
+                tool_catalog, turn_state, iteration=0
+            )
+
+            # Log what is being sent to the LLM
+            self._log_history(history, iteration=0)
+
+            # 2. Initial generation stream
+            initial_stream = self.provider.generate(
+                history, initial_tools, self.system_instruction
+            )
+
+            # 3. Enter Tool Execution Loop within Session Scope
             async with mcp_client.ResilientSession() as session:
                 final_text, execution_log, total_usage = await self._execute_tool_loop(
                     initial_stream=initial_stream,
@@ -234,21 +245,38 @@ class GraphVisAgent:
                     turn_state=turn_state,
                 )
         except Exception as exc:
+            turn_error = exc
             self._trace_turn_end(turn_state, self.turn_usage, error=str(exc))
             raise
-        self._trace_turn_end(turn_state, total_usage, final_text=final_text)
-
-        end_ctx = hooks.build_context(
-            hooks.HookEvent.TURN_END,
-            chat_id=chat_id,
-            network_id=turn_state.get("network_id") or network_id,
-            turn_state=turn_state,
-            db=self.db,
-            queue=queue,
-        )
-        await hooks.registry.run_turn_end(end_ctx)
+        else:
+            self._trace_turn_end(turn_state, total_usage, final_text=final_text)
+        finally:
+            await self._run_turn_end(chat_id, network_id, turn_state, queue, turn_error)
 
         return final_text, execution_log, total_usage
+
+    async def _run_turn_end(
+        self,
+        chat_id: int,
+        network_id: int,
+        turn_state: Dict[str, Any],
+        queue: Any,
+        error: Optional[BaseException],
+    ) -> None:
+        """Dispatch TURN_END; never raises, so it cannot mask the turn's error."""
+        try:
+            end_ctx = hooks.build_context(
+                hooks.HookEvent.TURN_END,
+                chat_id=chat_id,
+                network_id=turn_state.get("network_id") or network_id,
+                turn_state=turn_state,
+                db=self.db,
+                queue=queue,
+                error=f"{type(error).__name__}: {error}" if error else None,
+            )
+            await hooks.registry.run_turn_end(end_ctx)
+        except Exception:
+            logger.exception("TURN_END dispatch failed")
 
     async def _execute_tool_loop(
         self,
@@ -296,6 +324,7 @@ class GraphVisAgent:
                 chunk_thought,
                 function_calls,
                 iter_usage,
+                thinking_parts,
             ) = await self._consume_stream(current_stream, queue)
             # Calls written as text never run; nudge_textual_tool_calls reads this.
             _, textual_calls = markup.split_textual_tool_calls(chunk_text)
@@ -401,6 +430,7 @@ class GraphVisAgent:
                 chat_id,
                 turn_state,
                 session,
+                thinking_parts=thinking_parts,
             )
             execution_log.append(step_log)
             if not _is_preparation_step(step_log):
@@ -497,7 +527,7 @@ class GraphVisAgent:
             tool_catalog, turn_state, iteration=iteration
         )
         try:
-            text, thought, dropped_calls, usage = await self._consume_stream(
+            text, thought, dropped_calls, usage, _ = await self._consume_stream(
                 self.provider.generate(history, tools, self.system_instruction), queue
             )
         except Exception:
@@ -532,8 +562,13 @@ class GraphVisAgent:
         chat_id: int,
         turn_state: Dict[str, Any],
         session: Any,
+        thinking_parts: Optional[List[LLMThinkingPart]] = None,
     ) -> Dict[str, Any]:
-        """Execute tools in dependency-safe order and return a step log."""
+        """Execute tools in dependency-safe order and return a step log.
+
+        `thinking_parts` are the response's native reasoning blocks; they lead
+        the model turn in history so the provider can verify them.
+        """
         # Visible prose produced so far in this turn, for PRE_TOOL hooks that
         # care whether the model has said anything to the user yet (see
         # `guard_question_needs_prose`). Thought blocks are excluded: they are
@@ -553,10 +588,12 @@ class GraphVisAgent:
             model_function_calls = list(function_calls)
         execution_function_calls = order_tool_calls(model_function_calls)
 
-        # Model turn parts: optional text/thought prefix followed by function call parts
-        model_parts = []
+        # Model turn parts: native reasoning blocks, then text, then the calls.
+        # A provider with native thinking gets its reasoning back as those
+        # blocks; only the others see it as an in-band thought block.
+        model_parts: List[Any] = list(thinking_parts or [])
         model_response_text = ""
-        if thought_content:
+        if thought_content and not self.provider.supports_native_thinking:
             model_response_text += f"{markup.thought_block(thought_content)}\n\n"
         if text_content:
             model_response_text += text_content
@@ -606,6 +643,7 @@ class GraphVisAgent:
                 session=session,
                 queue=queue,
                 turn_state=turn_state,
+                args_error=call.args_error,
             )
 
             if outcome.status in {"completed", "failed"}:

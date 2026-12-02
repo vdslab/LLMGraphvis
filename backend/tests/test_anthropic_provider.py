@@ -11,6 +11,7 @@ from app.services.llm.providers.types import (
     LLMFunctionResponsePart,
     LLMMessage,
     LLMTextPart,
+    LLMThinkingPart,
     ToolDefinition,
 )
 
@@ -235,3 +236,146 @@ async def test_stream_captures_usage_with_prompt_caching():
     assert usage_chunk.usage.output_tokens == 50
     assert usage_chunk.usage.cached_input_tokens == 500
     assert usage_chunk.usage.cache_write_tokens == 1000
+
+
+def _event(type_, **fields):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(type=type_, **fields)
+
+
+@pytest.mark.asyncio
+async def test_stream_captures_thinking_blocks_with_their_signature():
+    from types import SimpleNamespace
+
+    provider = _provider()
+    _mock_stream(
+        provider,
+        [
+            _event(
+                "content_block_start",
+                index=0,
+                content_block=SimpleNamespace(
+                    type="thinking", thinking="", signature=""
+                ),
+            ),
+            _event(
+                "content_block_delta",
+                index=0,
+                delta=SimpleNamespace(type="thinking_delta", thinking="Plan "),
+            ),
+            _event(
+                "content_block_delta",
+                index=0,
+                delta=SimpleNamespace(type="thinking_delta", thinking="it."),
+            ),
+            _event(
+                "content_block_delta",
+                index=0,
+                delta=SimpleNamespace(type="signature_delta", signature="sig=="),
+            ),
+            _event("content_block_stop", index=0),
+            _event(
+                "content_block_start",
+                index=1,
+                content_block=SimpleNamespace(type="redacted_thinking", data="enc"),
+            ),
+            _event("content_block_stop", index=1),
+        ],
+    )
+
+    chunks = [chunk async for chunk in provider._stream([], [], "prompt")]
+
+    assert [c.thought for c in chunks if c.thought] == ["Plan ", "it."]
+    parts = [c.thinking_part for c in chunks if c.thinking_part]
+    assert parts == [
+        LLMThinkingPart(thinking="Plan it.", signature="sig=="),
+        LLMThinkingPart(redacted_data="enc"),
+    ]
+
+
+def test_thinking_parts_are_replayed_as_thinking_blocks():
+    provider = _provider()
+    history = [
+        LLMMessage("user", [LLMTextPart("analyse")]),
+        LLMMessage(
+            "model",
+            [
+                LLMThinkingPart(thinking="Plan it.", signature="sig=="),
+                LLMThinkingPart(redacted_data="enc"),
+                # Never signed (e.g. a cut-off stream): the API would reject it.
+                LLMThinkingPart(thinking="unsigned"),
+                LLMTextPart("Checking."),
+                LLMFunctionCallPart("analysis_degree", {}, "call_1"),
+            ],
+        ),
+        LLMMessage("tool", [LLMFunctionResponsePart("analysis_degree", {}, "call_1")]),
+    ]
+
+    content = provider._to_anthropic_messages(history)[1]["content"]
+
+    assert content[0] == {
+        "type": "thinking",
+        "thinking": "Plan it.",
+        "signature": "sig==",
+    }
+    assert content[1] == {"type": "redacted_thinking", "data": "enc"}
+    assert [block["type"] for block in content[2:]] == ["text", "tool_use"]
+
+
+@pytest.mark.asyncio
+async def test_invalid_tool_input_is_flagged_not_emptied():
+    from types import SimpleNamespace
+
+    provider = _provider()
+    _mock_stream(
+        provider,
+        [
+            _event(
+                "content_block_start",
+                index=0,
+                content_block=SimpleNamespace(
+                    type="tool_use", id="toolu_1", name="analysis_degree"
+                ),
+            ),
+            _event(
+                "content_block_delta",
+                index=0,
+                delta=SimpleNamespace(type="input_json_delta", partial_json='{"n": '),
+            ),
+            _event("content_block_stop", index=0),
+        ],
+    )
+
+    chunks = [chunk async for chunk in provider._stream([], [], "prompt")]
+
+    call = chunks[0].function_calls[0]
+    assert call.args == {}
+    assert "not valid JSON" in call.args_error
+
+
+def test_missing_tool_use_ids_are_unique_and_match_their_results():
+    history = [
+        LLMMessage("user", [LLMTextPart("inspect")]),
+        LLMMessage(
+            "model",
+            [
+                LLMFunctionCallPart("node_info", {"node": "a"}),
+                LLMFunctionCallPart("node_info", {"node": "b"}),
+            ],
+        ),
+        LLMMessage(
+            "tool",
+            [
+                LLMFunctionResponsePart("node_info", {"degree": 1}),
+                LLMFunctionResponsePart("node_info", {"degree": 2}),
+            ],
+        ),
+    ]
+
+    messages = _provider()._to_anthropic_messages(history)
+
+    use_ids = [block["id"] for block in messages[1]["content"]]
+    result_ids = [block["tool_use_id"] for block in messages[2]["content"]]
+    assert len(set(use_ids)) == 2
+    assert result_ids == use_ids
