@@ -65,15 +65,16 @@ export const createTurnSlice = (set, get) => ({
   abandonTurn: () => set(closedTurn),
 
   // A new running step implicitly finishes the previous one, so the backend
-  // only has to name what it is starting.
+  // only has to name what it is starting. Mid-turn setters never touch
+  // isLoading: a late event after endTurn must not reopen the turn.
   setProgress: ({ label, status }) => set((state) => {
     const steps = state.progressSteps.map((step) => ({ ...step, status: 'done' }));
     const existing = steps.findIndex((step) => step.label === label);
     if (existing !== -1) {
       steps[existing].status = status;
-      return { progressSteps: steps, isLoading: true };
+      return { progressSteps: steps };
     }
-    return { progressSteps: [...steps, { label, status }], isLoading: true };
+    return { progressSteps: [...steps, { label, status }] };
   }),
 
   setThinkingMessage: (message) => set({ thinkingMessage: message }),
@@ -81,5 +82,4 @@ export const createTurnSlice = (set, get) => ({
     thinkingMessage: (state.thinkingMessage || '') + chunk,
   })),
   setRunningTool: (tool) => set({ runningTool: tool }),
-  setIsLoading: (loading) => set({ isLoading: loading }),
 });

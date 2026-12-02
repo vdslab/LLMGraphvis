@@ -31,12 +31,13 @@ export const useChatConnection = (id, isAuthenticated) => {
             if (content) {
                 useChatStore.getState().appendThinkingMessage(content);
             }
-            useChatStore.getState().setIsLoading(true);
+            // Never reopens the turn (spec 2.3.1): only beginTurn sets
+            // isLoading, so an event that arrives after endTurn cannot leave
+            // the spinner on.
         },
         tool_execution: (data) => {
             if (data.status === 'started') {
                 useChatStore.getState().setRunningTool({ name: data.tool, status: 'running' });
-                useChatStore.getState().setIsLoading(true);
                 // Clear the live thought preview so the next generation's thinking_stream
                 // chunks don't run on directly after this iteration's leftover text.
                 useChatStore.getState().setThinkingMessage(null);
