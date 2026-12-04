@@ -6,6 +6,11 @@ import pytest
 
 from app.logic.attribute_semantics import CATEGORICAL, QUANTITATIVE, ROLE_COMMUNITY
 from app.logic.attributes import fetch_attribute_values, load_node_attribute_values
+from app.mcp.tools.analysis.centrality import (
+    analysis_harmonic_centrality,
+    analysis_hits,
+    analysis_structural_holes,
+)
 from app.mcp.tools.analysis.connectivity import (
     analysis_articulation_points,
     analysis_bridges,
@@ -13,10 +18,13 @@ from app.mcp.tools.analysis.connectivity import (
 )
 from app.mcp.tools.analysis.path import analysis_single_source_distances
 from app.mcp.tools.analysis.structure import (
+    analysis_assortativity,
     analysis_core_number,
     analysis_edge_betweenness,
     analysis_triangles,
 )
+from app.mcp.tools.subgraph.atomic import subgraph_extract_filter
+from app.schemas.filter import AttributeCondition, Range
 from common import models
 
 
@@ -165,3 +173,121 @@ def test_distances_are_saved_per_source_and_unreachable_nodes_get_none(db, graph
     }
     attr = _attribute(db, models.NodeAttribute, graph.id, "distance_from_a")
     assert "node 'a'" in attr.description
+
+
+def _nx_graph():
+    import networkx as nx
+
+    graph = nx.Graph()
+    graph.add_nodes_from("abcdefg")
+    graph.add_edges_from([("a", "b"), ("b", "c"), ("c", "a"), ("c", "d"), ("f", "g")])
+    return graph
+
+
+def test_harmonic_centrality_matches_networkx(db, graph):
+    import networkx as nx
+
+    analysis_harmonic_centrality(graph.id)
+
+    saved = load_node_attribute_values(graph.id, "harmonic_centrality", db)
+    expected = nx.harmonic_centrality(_nx_graph())
+    assert saved == pytest.approx(expected)
+    attr = _attribute(db, models.NodeAttribute, graph.id, "harmonic_centrality")
+    assert attr.derived_from == "centrality:harmonic"
+    assert "disconnected" in attr.description
+
+
+def test_hits_saves_hub_and_authority(db, graph):
+    result = analysis_hits(graph.id)
+
+    assert result["saved_attributes"] == ["hits_hub", "hits_authority"]
+    hubs = load_node_attribute_values(graph.id, "hits_hub", db)
+    assert sum(hubs.values()) == pytest.approx(1.0)
+    assert result["note"]  # undirected: hub == authority
+
+
+def test_structural_holes_rank_the_broker_and_skip_isolates(db, graph):
+    result = analysis_structural_holes(graph.id)
+
+    constraint = load_node_attribute_values(graph.id, "constraint", db)
+    assert "e" not in constraint  # isolated
+    # c links the triangle to d, so it is the least constrained of a, b, c, d.
+    assert min(("a", "b", "c", "d"), key=constraint.get) == "c"
+    assert result["nodes_without_value"] == 1
+    assert next(iter(result["constraint"]["lowest"])) in {"c", "f", "g"}
+    effective = load_node_attribute_values(graph.id, "effective_size", db)
+    assert effective["c"] > effective["a"]
+
+
+def test_assortativity_by_degree_and_by_attribute(db, graph):
+    import networkx as nx
+
+    analysis_connected_components(graph.id)
+    result = analysis_assortativity(graph.id, attribute="connected_component")
+
+    assert result["degree_assortativity"] == pytest.approx(
+        nx.degree_assortativity_coefficient(_nx_graph())
+    )
+    assert result["attribute_kind"] == "categorical"
+    # Every edge stays inside its component.
+    assert result["attribute_assortativity"] == pytest.approx(1.0)
+    assert db.query(models.NodeAttribute).count() == 1  # nothing new saved
+
+
+def test_assortativity_rejects_an_attribute_missing_on_some_nodes(db, graph):
+    analysis_single_source_distances(graph.id, "a")
+    with pytest.raises(RuntimeError, match="no value for 3 of 7 nodes"):
+        analysis_assortativity(graph.id, attribute="distance_from_a")
+
+
+def _members_of(db, network_id):
+    return sorted(
+        row.node_id
+        for row in db.query(models.Node.node_id).filter(
+            models.Node.network_id == network_id
+        )
+    )
+
+
+def test_saved_attributes_turn_extractions_into_filters(db, graph):
+    analysis_core_number(graph.id)
+    analysis_connected_components(graph.id)
+
+    k_core = subgraph_extract_filter(
+        graph.id,
+        [AttributeCondition(attribute_name="core_number", ranges=[Range(min=2)])],
+    )
+    largest = subgraph_extract_filter(
+        graph.id,
+        [AttributeCondition(attribute_name="connected_component", categories=["0"])],
+    )
+
+    assert _members_of(db, k_core["created_network_id"]) == ["a", "b", "c"]
+    assert _members_of(db, largest["created_network_id"]) == ["a", "b", "c", "d"]
+
+
+def test_top_n_keeps_the_highest_ranked_with_ties_by_node_id(db, graph):
+    analysis_core_number(graph.id)
+    analysis_connected_components(graph.id)
+
+    top = subgraph_extract_filter(graph.id, rank_by="core_number", top_n=2)
+    within = subgraph_extract_filter(
+        graph.id,
+        [AttributeCondition(attribute_name="connected_component", categories=["1"])],
+        rank_by="core_number",
+        top_n=1,
+    )
+
+    # a, b, c tie at core number 2.
+    assert _members_of(db, top["created_network_id"]) == ["a", "b"]
+    assert _members_of(db, within["created_network_id"]) == ["f"]
+
+
+def test_top_n_needs_rank_by_and_a_numeric_attribute(db, graph):
+    analysis_connected_components(graph.id)
+    with pytest.raises(RuntimeError, match="go together"):
+        subgraph_extract_filter(graph.id, top_n=2)
+    with pytest.raises(RuntimeError, match="at least one condition"):
+        subgraph_extract_filter(graph.id)
+    with pytest.raises(RuntimeError, match="not numeric"):
+        subgraph_extract_filter(graph.id, rank_by="connected_component", top_n=2)

@@ -142,3 +142,60 @@ def partition_modularity(network_id, db, attribute, weight=None, resolution=1.0)
         "resolution": resolution,
         "is_directed": graph.is_directed(),
     }
+
+
+def assortativity(network_id, db, attribute=None):
+    """Degree assortativity, and optionally that of one node attribute.
+
+    One number for the whole network, so nothing is saved. A text attribute
+    uses `attribute_assortativity_coefficient`, a numeric one
+    `numeric_assortativity_coefficient`.
+    """
+    graph = build_graph_from_db(network_id, db)
+    if graph.number_of_edges() == 0:
+        raise ValueError(
+            "Assortativity needs at least one edge; this network has none."
+        )
+    result = {
+        "degree_assortativity": _finite_or_none(
+            nx.degree_assortativity_coefficient(graph)
+        ),
+        "is_directed": graph.is_directed(),
+    }
+    if attribute:
+        values = load_node_attribute_values(network_id, attribute, db)
+        if not values:
+            raise ValueError(
+                f"Node attribute '{attribute}' does not exist or has no values in "
+                f"network {network_id}. Use an attribute from the network's listing."
+            )
+        missing = [node for node in graph if values.get(node) is None]
+        if missing:
+            raise ValueError(
+                f"Node attribute '{attribute}' has no value for {len(missing)} of "
+                f"{len(graph)} nodes (for example {sorted(missing)[:5]}); "
+                "assortativity needs a value on every node."
+            )
+        nx.set_node_attributes(graph, values, "value")
+        numeric = all(isinstance(v, (int, float)) for v in values.values())
+        coefficient = (
+            nx.numeric_assortativity_coefficient(graph, "value")
+            if numeric
+            else nx.attribute_assortativity_coefficient(graph, "value")
+        )
+        result["attribute"] = attribute
+        result["attribute_kind"] = "numeric" if numeric else "categorical"
+        result["attribute_assortativity"] = _finite_or_none(coefficient)
+    if None in (
+        result["degree_assortativity"],
+        result.get("attribute_assortativity", 0),
+    ):
+        result["note"] = (
+            "A null coefficient is undefined: every edge joins nodes with the "
+            "same value (for example a regular graph for degree)."
+        )
+    return result
+
+
+def _finite_or_none(value):
+    return value if value is not None and math.isfinite(value) else None

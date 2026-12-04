@@ -6,7 +6,7 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
-from app.logic import centrality
+from app.logic import centrality, node_metrics
 from app.logic.attributes import (
     bulk_save_node_attributes,
     get_cached_attribute,
@@ -403,3 +403,95 @@ def analysis_out_degree_centrality(
             network_id, "out_degree", db, normalized=normalized, force=force_recompute
         )
         return "Saved 'out_degree_centrality'."
+
+
+@mcp.tool()
+@handle_tool_errors
+def analysis_harmonic_centrality(
+    network_id: NetworkId,
+    weight: Annotated[Optional[str], Field(description=_DISTANCE_WEIGHT_DESC)] = None,
+    force_recompute: AnalysisForceRecompute = False,
+) -> str:
+    """Calculate harmonic centrality and save it as 'harmonic_centrality'.
+
+    Harmonic centrality sums the inverse shortest-path distances from each node
+    to every other node; an unreachable node adds zero. Unlike closeness it
+    needs no correction on a disconnected network, so prefer it there. Values
+    are not normalized: they grow with the network. For directed graphs it uses
+    incoming distances, as closeness does. O(N*M), like closeness.
+    Saved attribute name: 'harmonic_centrality'
+    """
+    with get_db_context() as db:
+        centrality.calculate_centrality(
+            network_id, "harmonic", db, weight=weight, force=force_recompute
+        )
+        return "Harmonic centrality calculated and saved as 'harmonic_centrality'."
+
+
+@mcp.tool()
+@handle_tool_errors
+def analysis_hits(
+    network_id: NetworkId,
+    max_iter: Annotated[
+        int,
+        Field(
+            ge=1,
+            le=10000,
+            description="Maximum power iterations. Raise it only after a convergence error.",
+        ),
+    ] = 100,
+    tol: Annotated[
+        float,
+        Field(
+            gt=0,
+            allow_inf_nan=False,
+            description="Convergence tolerance; larger converges sooner but less precisely.",
+        ),
+    ] = 1e-8,
+    limit: Annotated[
+        int,
+        Field(ge=1, le=200, description="How many top hubs and authorities to list."),
+    ] = 10,
+) -> dict:
+    """Compute HITS hub and authority scores; save 'hits_hub' and 'hits_authority'.
+
+    On a directed network a good hub points to many good authorities, and a good
+    authority is pointed to by many good hubs (for example surveys and the
+    sources they cite). Scores in each attribute sum to 1. Unweighted. On an
+    undirected network hub and authority are equal, so prefer eigenvector
+    centrality there. Returns the top `limit` of each, a summary, and
+    `saved_attributes`. Does not render.
+    """
+    with get_db_context() as db:
+        return node_metrics.hits(
+            network_id, db, max_iter=max_iter, tol=tol, limit=limit
+        )
+
+
+@mcp.tool()
+@handle_tool_errors
+def analysis_structural_holes(
+    network_id: NetworkId,
+    weight: Annotated[
+        Optional[str],
+        Field(
+            description="Numeric edge attribute read as tie STRENGTH (larger = stronger tie), e.g. the imported 'weight' of a co-occurrence network. Omit for unweighted. Values must be finite and nonnegative."
+        ),
+    ] = None,
+    limit: Annotated[
+        int,
+        Field(ge=1, le=200, description="How many nodes to list for each measure."),
+    ] = 10,
+) -> dict:
+    """Find brokers with Burt's structural holes; save 'constraint' and 'effective_size'.
+
+    Constraint is low for a node whose contacts are not tied to one another, so
+    it alone links them (a broker spanning a structural hole). Effective size
+    is the number of a node's contacts minus their redundancy; high means many
+    non-overlapping contacts. Isolated nodes get no value. Returns the lowest
+    constraint and highest effective size first, with summaries and
+    `saved_attributes`. Cost grows with the square of node degree, so it is
+    slow on networks with large hubs. Does not render.
+    """
+    with get_db_context() as db:
+        return node_metrics.structural_holes(network_id, db, weight=weight, limit=limit)

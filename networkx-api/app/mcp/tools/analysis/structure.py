@@ -154,3 +154,26 @@ def analysis_modularity(
         return structure_metrics.partition_modularity(
             network_id, db, attribute, weight, resolution
         )
+
+
+@mcp.tool()
+@handle_tool_errors
+def analysis_assortativity(
+    network_id: NetworkId,
+    attribute: Annotated[
+        Optional[str],
+        Field(
+            description="Node attribute to test as well, with a value on every node. A text attribute (e.g. a community label) uses categorical assortativity; a numeric one uses numeric assortativity. Omit for degree assortativity only."
+        ),
+    ] = None,
+) -> dict:
+    """Measure whether linked nodes tend to be alike: degree, and optionally an attribute.
+
+    Each coefficient ranges from -1 to 1: positive means similar nodes link
+    (hubs to hubs, same group to same group), negative means dissimilar nodes
+    link, near zero means no preference. One number for the whole network, so
+    nothing is saved. Unweighted. A null coefficient is undefined, for example
+    when every node has the same degree.
+    """
+    with get_db_context() as db:
+        return structure_metrics.assortativity(network_id, db, attribute)
