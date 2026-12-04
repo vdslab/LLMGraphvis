@@ -57,3 +57,4 @@
 | [0048](./0048-remove-overlap-after-force-layouts.md) | 力学モデル系のレイアウトの後に、ノードの重なりを取り除く | 採用 |
 | [0049](./0049-measure-what-a-reduction-loses.md) | 削減候補ごとに失うものを測り、許されるかは質問で決める | 採用 |
 | [0050](./0050-gemini-4-lineup-and-retired-models.md) | Gemini 4 の追加と、提供終了モデルの置き換え | 採用 |
+| [0051](./0051-rest-only-where-called.md) | REST の入口は呼び出し元のあるものだけ残し、エラーの規約はツール側に置く | 採用 |
