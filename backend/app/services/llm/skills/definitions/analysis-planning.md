@@ -60,12 +60,12 @@ When the user is new to network analysis, phrase options as questions about the 
 - **Centrality**:
   - `analysis_betweenness_centrality`: Measures bridging roles. Use `k` approximation for large networks.
   - `analysis_degree_centrality` / `analysis_pagerank`: Measures local hub activity / global prestige.
-  - Closeness, eigenvector, clustering, in/out degree, bridges, articulation points and directed components: load `network-metrics`.
-- **Read-Only Structural Metrics** (return values without saving node attributes):
-  - `analysis_core_number`: Cohesive k-core depth.
-  - `analysis_triangles` / `analysis_transitivity`: Local and global clustering.
-  - `analysis_edge_betweenness`: Shortest-path traffic on edges (interprets weight as distance).
-  - `analysis_modularity`: Partition quality evaluation.
+  - Closeness, harmonic, eigenvector, HITS, structural holes, clustering, in/out degree, bridges, articulation points, directed components and assortativity: load `network-metrics`.
+- **Structural Metrics** (per-node and per-edge results are saved as attributes, like centralities):
+  - `analysis_core_number`: Cohesive k-core depth; saves `core_number`.
+  - `analysis_triangles`: Local triangles; saves `triangles`. `analysis_transitivity` is one global number.
+  - `analysis_edge_betweenness`: Shortest-path traffic on edges (interprets weight as distance); saves the edge attribute `edge_betweenness`, which edge width or colour can use.
+  - `analysis_modularity`: Partition quality evaluation; one number, saves nothing.
 
 ## Ask Precise Questions, Read Small Answers
 
@@ -79,4 +79,5 @@ answer is already the summary the user needs:
   `node_get_details`.
 - Per-node results (`analysis_core_number`, `analysis_triangles`, distances)
   list only the top entries plus a whole-network `summary`; raise `limit` only
-  when more individual values are needed.
+  when more individual values are needed. Every value is saved anyway, so to
+  show all of them map the saved attribute to a visual channel instead.
