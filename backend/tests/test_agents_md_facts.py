@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from app.services.llm.hooks.types import HookEvent
-from app.services.llm.local_tools import LOCAL_TOOL_NAMES
+from app.services.llm.local_tools import get_local_tools
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 AGENTS_MD = REPO_ROOT / "AGENTS.md"
@@ -75,7 +75,8 @@ def test_every_hook_event_in_agents_md_is_real(agents_md: str) -> None:
 
 
 def test_local_tools_named_in_agents_md_exist(agents_md: str) -> None:
-    for name in LOCAL_TOOL_NAMES:
+    # Deprecated local tools are not offered, so AGENTS.md need not name them.
+    for name in (tool.name for tool in get_local_tools()):
         assert name in agents_md, f"AGENTS.md does not mention local tool {name}"
 
 

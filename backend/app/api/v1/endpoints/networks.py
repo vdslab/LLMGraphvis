@@ -43,7 +43,7 @@ async def get_top_nodes(
     """Get the top K nodes based on a specific centrality metric."""
     _require_access(network_id, current_user, db)
     return await _run_tool(
-        "node_get_top_ranked", {"network_id": network_id, "metric": metric, "n": k}
+        "node_filter", {"network_id": network_id, "rank_by": metric, "limit": k}
     )
 
 

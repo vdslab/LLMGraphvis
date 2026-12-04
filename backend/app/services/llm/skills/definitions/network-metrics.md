@@ -2,7 +2,7 @@
 name: network-metrics
 description: Which structural metric answers which question — the full set of centralities (closeness, harmonic, eigenvector, HITS, clustering, in/out degree), brokers (structural holes), bottlenecks (bridges, articulation points), components of directed graphs and assortativity — which attribute each saves, and how to name the top nodes of a metric. Load this when the question needs a metric beyond degree, PageRank or communities, or asks who ranks highest on one.
 triggers: [closeness, eigenvector, clustering coefficient, in-degree, out-degree, indegree, outdegree, bridge, articulation, cut vertex, bottleneck, strongly connected, weakly connected, 近接中心性, 固有ベクトル, クラスタ係数, 入次数, 出次数, ブリッジ, 切断点, 関節点, ボトルネック, 強連結, 弱連結, 有向, 橋渡し, broker, bridging, 仲介, つなぎ役, グループをつな, コミュニティをつな, グループ間, 孤立, isolated, 分断, fragment, betweenness, 媒介, highest, ranking, ranked, ランキング, 上位, 順位, hub score, authority, 権威, structural hole, 構造的空隙, 構造的すき間, harmonic, 調和中心性, assortativ, 同類性, 似た者同士]
-related_tools: [analysis_closeness_centrality, analysis_eigenvector_centrality, analysis_clustering_coefficient, analysis_in_degree_centrality, analysis_out_degree_centrality, analysis_degree_centrality, analysis_betweenness_centrality, analysis_pagerank, analysis_bridges, analysis_articulation_points, analysis_connected_components, analysis_weakly_connected_components, analysis_strongly_connected_components, analysis_harmonic_centrality, analysis_hits, analysis_structural_holes, analysis_assortativity, node_get_top_ranked, visualization_highlight]
+related_tools: [analysis_closeness_centrality, analysis_eigenvector_centrality, analysis_clustering_coefficient, analysis_in_degree_centrality, analysis_out_degree_centrality, analysis_degree_centrality, analysis_betweenness_centrality, analysis_pagerank, analysis_bridges, analysis_articulation_points, analysis_connected_components, analysis_weakly_connected_components, analysis_strongly_connected_components, analysis_harmonic_centrality, analysis_hits, analysis_structural_holes, analysis_assortativity, node_filter, visualization_highlight]
 ---
 
 ## Match the question to the metric
@@ -25,7 +25,8 @@ For hubs, brokers and prestige use `analysis_degree_centrality`,
 ## Use the saved attribute
 
 The tool's reply lists only the top entries; the full result is the saved
-attribute named in its reply. Read more top nodes with `node_get_top_ranked`,
+attribute named in its reply. Read more top nodes with `node_filter` and
+`rank_by` (add `conditions` to rank within a group),
 or map the attribute to colour, size or edge width (`visual-encoding`): a
 component id or a `true` / `false` flag is a category, so colour it with
 `CATEGORICAL`. To show only the nodes the reply names, use

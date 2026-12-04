@@ -145,7 +145,7 @@ async def test_zero_result_search_tells_the_model_to_keep_looking(monkeypatch):
     monkeypatch.delenv("TOOL_EXPOSURE_MODE", raising=False)
     catalog = ToolCatalog(
         [
-            tool("node_get_top_ranked", "Top nodes"),
+            tool("node_get_neighbors", "Neighbours of a node"),
             tool("skill_load"),
             tool("tool_search"),
             tool("ask_user"),
@@ -153,13 +153,13 @@ async def test_zero_result_search_tells_the_model_to_keep_looking(monkeypatch):
     )
     state = {}
     catalog.initialize_turn(state)
-    result = await local_tools.tool_search("node_get_top", 5, 0, state)
+    result = await local_tools.tool_search("node_get_neigh", 5, 0, state)
     assert result["total"] == 1
     assert "note" not in result
 
-    result = await local_tools.tool_search("nodetopranked", 5, 0, state)
+    result = await local_tools.tool_search("nodegetneighbors", 5, 0, state)
     assert result["total"] == 0
-    assert "node_get_top_ranked" in result["similar_names"]
+    assert "node_get_neighbors" in result["similar_names"]
     assert "domain prefix" in result["note"]
 
 

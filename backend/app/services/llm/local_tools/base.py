@@ -43,6 +43,8 @@ class LocalTool:
     # The Pydantic model that validates the arguments, or a function building
     # the schema by hand. Neither means the tool takes no arguments.
     arguments: type[BaseModel] | Callable[[], dict] | None = None
+    # Still runs when called (old conversations), but is not offered to the model.
+    deprecated: bool = False
 
     def definition(self) -> ToolDefinition:
         description = (

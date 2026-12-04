@@ -11,8 +11,30 @@ from .providers.types import ToolDefinition
 from .skills import registry
 
 INITIAL_TOOL_NAMES = ("skill_load", "tool_search", "ask_user")
+# Kept so old conversations still replay; hidden from tool_search and never
+# exposed by name. Replacements: ADR 0053 for the subgraph, view and ranking
+# tools.
 DEPRECATED_TOOL_NAMES = frozenset(
-    {"network_initialize", "visualization_apply_layout", "analysis_detect_communities"}
+    {
+        "network_initialize",
+        "visualization_apply_layout",
+        "analysis_detect_communities",
+        # Created and switched in one call; use subgraph_extract_* and
+        # visualization_switch_network.
+        "subgraph_create_from_nodes",
+        "subgraph_create_by_filter",
+        "subgraph_ego_network",
+        "subgraph_community",
+        "subgraph_k_core",
+        "subgraph_largest_component",
+        "subgraph_high_degree_nodes",
+        # Changed the analysis scope or view apart from visualization_switch_network.
+        "network_select",
+        "switch_to_main_network",
+        "switch_to_parent_network",
+        # node_filter with rank_by.
+        "node_get_top_ranked",
+    }
 )
 
 

@@ -32,6 +32,15 @@ _ANALYSIS_OUTPUTS = {
     "analysis_pagerank": "pagerank",
     "analysis_core_number": "core_number",
     "analysis_triangles": "triangles",
+    "analysis_harmonic_centrality": "harmonic_centrality",
+    "analysis_clustering_coefficient": "clustering",
+}
+
+# Tools that read a ranked attribute, and the argument naming it.
+_RANKED_READERS = {
+    "node_get_top_ranked": "metric",
+    "node_filter": "rank_by",
+    "subgraph_extract_filter": "rank_by",
 }
 
 
@@ -46,11 +55,12 @@ def order_tool_calls(function_calls: List[FunctionCallData]) -> List[FunctionCal
     index = 0
     while index < len(ordered):
         call = ordered[index]
-        if call.name != "node_get_top_ranked":
+        reads = _RANKED_READERS.get(call.name)
+        metric = call.args.get(reads) if reads else None
+        if not metric:
             index += 1
             continue
 
-        metric = call.args.get("metric")
         producer_index = next(
             (
                 candidate

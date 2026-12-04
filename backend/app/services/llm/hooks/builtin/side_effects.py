@@ -8,8 +8,10 @@ the engine.
 
 The rules, in dispatch order:
 
-1. `on_new_network_id` — any tool that reports a `new_network_id` (all the
-   `subgraph_*` creators) switches the chat's active network and renders it.
+1. `on_new_network_id` — a tool that reports a `new_network_id` switches the
+   chat's active network and renders it. Only the deprecated compound
+   `subgraph_*` creators do; current ones return `created_network_id` and
+   leave showing to `visualization_switch_network` (ADR 0053).
 2. `on_label_update` — `node_update_label` changes what is drawn but returns no
    payload, so it needs an explicit re-render.
 3. `on_visualization_payload` — a `visualization_*` tool returns a receipt of

@@ -256,6 +256,31 @@ def _summary_metadata_lines(metadata: Any) -> List[str]:
     return lines
 
 
+def _summary_hierarchy_lines(network_id: int, metadata: Any) -> List[str]:
+    """Where the shown network sits in its extraction tree (ADR 0053).
+
+    The parent and main IDs are what `visualization_switch_network` needs to
+    move up, so the model never has to look them up.
+    """
+    if not isinstance(metadata, dict):
+        return []
+    parent = metadata.get("parent_network_id")
+    main = metadata.get("main_network_id")
+    if parent is None:
+        return [
+            "Hierarchy: this is the main network (the uploaded one). Subgraphs "
+            "extracted from it are listed by subgraph_list."
+        ]
+    line = f"Hierarchy: a subgraph extracted from network {parent}"
+    if main is not None and main != parent:
+        line += f"; the main network is {main}"
+    return [
+        line + ". Analyses and styling apply to this subgraph, the network on "
+        "screen. To go back, call visualization_switch_network with the parent "
+        "or main ID."
+    ]
+
+
 def _summary_structure_lines(structure: Any) -> List[str]:
     if _failed(structure):
         return ["Stats: unavailable (could not read the network)"]
@@ -327,8 +352,9 @@ async def build_turn_context(network_id: int) -> Tuple[str, bool]:
 
     summary_lines = [
         *_SUMMARY_PREAMBLE,
-        f"Network ID: {network_id}",
+        f"Network ID: {network_id} (the network on screen)",
         *_summary_metadata_lines(metadata),
+        *_summary_hierarchy_lines(network_id, metadata),
         *_summary_structure_lines(structure),
         *_summary_attr_lines(node_attrs, "Node Attributes"),
         *_summary_attr_lines(edge_attrs, "Edge Attributes"),
