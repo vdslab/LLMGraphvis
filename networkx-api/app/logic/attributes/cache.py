@@ -48,6 +48,7 @@ def update_attribute_cache_metadata(
     computation_params: Optional[dict],
     is_derived: bool = True,
     derived_from: Optional[str] = None,
+    measurement: Optional[str] = None,
     commit: bool = True,
 ) -> None:
     """Stamp cache metadata, role, measurement and description onto a row.
@@ -55,7 +56,9 @@ def update_attribute_cache_metadata(
     Call after (re)computation, and AFTER the values are saved (e.g. with
     `bulk_save_node_attributes`), since that is what creates or refreshes the
     NodeAttribute/EdgeAttribute row in the first place. With `commit=False`
-    the change is only flushed, for a caller that commits once.
+    the change is only flushed, for a caller that commits once. `measurement`
+    overrides the one the provenance implies (a true/false flag is categorical
+    although its role is a metric).
     """
     attr = get_cached_attribute(network_id, attr_name, model_class, db)
     if attr is None:
@@ -66,7 +69,9 @@ def update_attribute_cache_metadata(
     attr.derived_from = derived_from
     # The computation knows what its values mean; nothing needs inferring.
     attr.role = role_for_source(derived_from) if is_derived else ROLE_DATA
-    attr.measurement = measurement_for_role(attr.role) or attr.measurement
+    attr.measurement = (
+        measurement or measurement_for_role(attr.role) or attr.measurement
+    )
     if is_derived:
         # Replaces an imported description too: the values are now computed.
         attr.description = describe_derived(derived_from, computation_params)

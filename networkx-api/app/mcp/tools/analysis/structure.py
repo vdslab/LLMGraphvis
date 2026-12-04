@@ -1,4 +1,4 @@
-"""Independent structure measurements without extraction or visual side effects."""
+"""Structure measurements; per-node and per-edge results are saved as attributes."""
 
 from typing import Annotated, Optional
 
@@ -23,19 +23,22 @@ Limit = Annotated[
 @mcp.tool()
 @handle_tool_errors
 def analysis_core_number(network_id: NetworkId, limit: Limit = 20) -> dict:
-    """Return each node's highest k-core membership, without extracting a core.
+    """Compute each node's core number and save it as node attribute 'core_number'.
 
+    The core number is the largest k such that the node is in the k-core, the
+    part of the network where every node has at least k neighbours inside it.
     Directed graphs use in-degree plus out-degree. Self-loops are rejected.
-    Isolated nodes have core number zero. Read-only: no saved attributes or view
-    changes. This measures cohesive structure, not shortest-path importance.
+    Isolated nodes have core number zero. This measures cohesive structure, not
+    shortest-path importance. Does not extract, switch or render.
 
     Returns the `limit` nodes with the highest core number in `core_numbers`,
     a `summary` of all nodes (its `distribution` maps core number -> node
-    count), and `omitted`, the number of nodes not listed. Use
-    `subgraph_k_core` to extract or view a core.
+    count), `omitted`, the number of nodes not listed, and `saved_attribute`.
+    Map the attribute to colour or size, or extract a k-core with
+    `subgraph_extract_filter` (a range with min=k on 'core_number').
     """
     with get_db_context() as db:
-        return structure_metrics.core_numbers(network_id, db, limit)
+        return structure_metrics.core_numbers(network_id, db, limit, save=True)
 
 
 @mcp.tool()
@@ -52,13 +55,16 @@ def analysis_triangles(
 ) -> dict:
     """Count triangles incident to nodes in an undirected graph; ignore self-loops.
 
-    Unweighted. When measuring all nodes, also returns the unique graph-wide
-    triangle count, lists only the `limit` nodes in the most triangles, and
-    summarizes the rest (`summary`, `omitted`). Partial-node sums are not a
-    graph-wide count. Read-only.
+    Unweighted. When measuring all nodes, saves the counts as node attribute
+    'triangles' (`saved_attribute`), returns the unique graph-wide triangle
+    count, lists only the `limit` nodes in the most triangles, and summarizes
+    the rest (`summary`, `omitted`). A `nodes` subset saves nothing, and its
+    sum is not a graph-wide count.
     """
     with get_db_context() as db:
-        return structure_metrics.triangle_counts(network_id, db, nodes, limit)
+        return structure_metrics.triangle_counts(
+            network_id, db, nodes, limit, save=True
+        )
 
 
 @mcp.tool()
@@ -99,15 +105,17 @@ def analysis_edge_betweenness(
         ),
     ] = 20,
 ) -> dict:
-    """Measure shortest-path traffic through each edge, without changing the graph.
+    """Measure shortest-path traffic through each edge; save it as 'edge_betweenness'.
 
     Supports directed graphs. Exact computation can be expensive; use k for
     approximation and report that choice. Returns source/target/value records,
-    highest first; does not remove edges, save attributes, style, switch, or render.
+    highest first, and `saved_attribute`, an edge attribute every edge gets, so
+    it can be mapped to edge width or colour. Does not remove edges, style,
+    switch, or render.
     """
     with get_db_context() as db:
         return structure_metrics.edge_betweenness(
-            network_id, db, k, normalized, weight, seed, limit
+            network_id, db, k, normalized, weight, seed, limit, save=True
         )
 
 

@@ -86,8 +86,11 @@ def analysis_single_source_distances(
     The source has distance zero. `distances` lists the nearest `limit` nodes,
     or exactly `target_node_ids`; nodes not listed are not thereby unreachable,
     so read `reachable_count` for how many are. Never interpret an unlisted
-    node as distance zero. Read-only; follows outgoing edges of directed
-    graphs. No node attributes or visualization are changed.
+    node as distance zero. Follows outgoing edges of directed graphs.
+    Saves every reachable node's distance as node attribute
+    `distance_from_<source_node_id>` (`saved_attribute`; unreachable nodes and
+    nodes beyond `cutoff` get no value), so it can be mapped to colour or size.
+    Does not change the visualization.
     """
     with get_db_context() as db:
         return paths.single_source_distances(
@@ -99,6 +102,7 @@ def analysis_single_source_distances(
             cutoff,
             limit=limit,
             targets=target_node_ids,
+            save=True,
         )
 
 

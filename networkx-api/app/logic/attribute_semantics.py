@@ -55,6 +55,8 @@ TEXT_MIN_MEAN_LENGTH = 40
 _ROLE_BY_SOURCE = {
     "centrality": ROLE_METRIC,
     "community": ROLE_COMMUNITY,
+    # A component id groups nodes like a community label does.
+    "component": ROLE_COMMUNITY,
     "layout": ROLE_COORDINATE,
 }
 
@@ -174,6 +176,67 @@ _DERIVED_DESCRIPTIONS = {
         "Share of each node's neighbour pairs that are themselves linked (0-1), "
         "ignoring weights; higher means a tighter local group."
     ),
+    "centrality:harmonic": (
+        "Sum of the inverse shortest-path distances from each node to every "
+        "other node (unreachable nodes add zero); higher means closer to "
+        "everyone else. Works on disconnected networks."
+    ),
+    "centrality:hits_hub": (
+        "HITS hub score: high when a node points to many good authorities. "
+        "Values sum to 1; on an undirected network hub and authority are equal."
+    ),
+    "centrality:hits_authority": (
+        "HITS authority score: high when many good hubs point to a node. "
+        "Values sum to 1; on an undirected network hub and authority are equal."
+    ),
+    "centrality:constraint": (
+        "Burt's constraint: how much each node's contacts are tied to one "
+        "another; lower means the node bridges otherwise separate contacts "
+        "(a structural hole). Isolated nodes have no value."
+    ),
+    "centrality:effective_size": (
+        "Burt's effective size: number of a node's contacts minus their "
+        "redundancy; higher means more non-overlapping contacts. Isolated "
+        "nodes have no value."
+    ),
+    "structure:core_number": (
+        "Largest k such that the node belongs to the k-core (the part where "
+        "every node has at least k neighbours there); higher means a more "
+        "densely knit part of the network. Extract a core with "
+        "subgraph_extract_filter on this attribute."
+    ),
+    "structure:triangles": (
+        "Number of triangles (closed neighbour pairs) each node is part of, "
+        "ignoring weights."
+    ),
+    "structure:articulation_point": (
+        "'true' for a node whose removal splits its component into more "
+        "pieces, 'false' otherwise."
+    ),
+    "structure:bridge": (
+        "'true' for an edge whose removal splits its component in two, "
+        "'false' otherwise."
+    ),
+    "structure:edge_betweenness": (
+        "Share of shortest paths between node pairs that run along each edge; "
+        "higher means more of a bridge between parts of the network."
+    ),
+    "path:distance": (
+        "Shortest-path distance from the source node; the source is 0 and "
+        "nodes it cannot reach have no value."
+    ),
+    "component:connected": (
+        "Connected component id, numbered by size: 0 is the largest "
+        "component, 1 the next. Nodes with the same id are connected."
+    ),
+    "component:weakly_connected": (
+        "Weakly connected component id (edge direction ignored), numbered by "
+        "size: 0 is the largest component, 1 the next."
+    ),
+    "component:strongly_connected": (
+        "Strongly connected component id (every node reaches every other along "
+        "directed edges), numbered by size: 0 is the largest, 1 the next."
+    ),
     "community:louvain": (
         "Community label from Louvain modularity optimisation. Labels are "
         "arbitrary names: nodes with the same label are in one community, and "
@@ -200,6 +263,10 @@ _UNNORMALIZED_DESCRIPTIONS = {
         "Number of shortest paths between other nodes that pass through each "
         "node (not normalized); higher means more of a bridge."
     ),
+    "structure:edge_betweenness": (
+        "Number of shortest paths between node pairs that run along each edge "
+        "(not normalized); higher means more of a bridge."
+    ),
 }
 
 # How a computation reads an edge weight. Only the sources listed here take one.
@@ -208,6 +275,11 @@ _STRENGTH = "strength"
 _WEIGHT_READING = {
     "centrality:betweenness": _DISTANCE,
     "centrality:closeness": _DISTANCE,
+    "centrality:harmonic": _DISTANCE,
+    "structure:edge_betweenness": _DISTANCE,
+    "path:distance": _DISTANCE,
+    "centrality:constraint": _STRENGTH,
+    "centrality:effective_size": _STRENGTH,
     "centrality:eigenvector": _STRENGTH,
     "centrality:pagerank": _STRENGTH,
     "community:louvain": _STRENGTH,
@@ -261,7 +333,12 @@ def describe_derived(
     weight = _weight_clause(derived_from, params)
     if weight:
         clauses.append(weight)
-    if derived_from == "centrality:betweenness" and params.get("k"):
+    if derived_from == "path:distance" and params.get("source") is not None:
+        clauses[0] = clauses[0].replace("the source node", f"node '{params['source']}'")
+    if derived_from in (
+        "centrality:betweenness",
+        "structure:edge_betweenness",
+    ) and params.get("k"):
         clauses.append(
             f"Estimated from {params['k']} sampled nodes, so small differences "
             f"are noise."

@@ -21,10 +21,10 @@ from .tables import (
 
 logger = get_logger(__name__)
 
-# How each storable data type is converted and which child table holds it.
+# How each storable data type is converted: (value column, converter).
 _VALUE_COLUMNS = {
-    "float": (models.NodeFloatAttributeValue, "float_value", float),
-    "string": (models.NodeTextAttributeValue, "text_value", str),
+    "float": ("float_value", float),
+    "string": ("text_value", str),
 }
 
 
@@ -124,40 +124,63 @@ def bulk_save_node_attributes(
     Raises:
         ValueError: `attr_type` is neither "float" nor "string".
     """
+    _bulk_save(NODE_TABLES, network_id, attr_name, attr_type, data_map, db, commit)
+
+
+def bulk_save_edge_attributes(
+    network_id: int,
+    attr_name: str,
+    attr_type: str,
+    data_map: Dict[int, Any],  # db_edge_id -> value
+    db: Session,
+    commit: bool = True,
+):
+    """Replace every value of one edge attribute; `bulk_save_node_attributes` for edges.
+
+    `data_map` is keyed by the edge's database id (`edges.id`). Like the node
+    writer, the caller then stamps provenance with `update_attribute_cache_metadata`.
+    """
+    _bulk_save(EDGE_TABLES, network_id, attr_name, attr_type, data_map, db, commit)
+
+
+def _bulk_save(tables, network_id, attr_name, attr_type, data_map, db, commit):
     if attr_type not in _VALUE_COLUMNS:
         raise ValueError(
             f"Unsupported attribute type {attr_type!r}; use 'float' or 'string'."
         )
-    child_model, column, convert = _VALUE_COLUMNS[attr_type]
+    column, convert = _VALUE_COLUMNS[attr_type]
+    child_model = tables.float_value if attr_type == "float" else tables.text_value
+    value_model = tables.value
+    entity = entity_column(value_model).key
+    parent_fk = child_fk(value_model, child_model).key
 
     finish = db.commit if commit else db.flush
     attr = get_or_create_attribute(
         network_id,
         attr_name,
-        models.NodeAttribute,
+        tables.attribute,
         db,
         data_type=attr_type,
         commit=commit,
     )
-    delete_attribute_values(
-        network_id, attr.id, models.NodeAttributeValue, db, commit=False
-    )
+    delete_attribute_values(network_id, attr.id, value_model, db, commit=False)
     if not data_map:
         finish()
         return
 
     # RETURNING gives the generated ids without a second SELECT.
+    value_rows = [{entity: key, "attribute_id": attr.id} for key in data_map]
     stmt = (
-        insert(models.NodeAttributeValue)
-        .values([{"node_id": node_id, "attribute_id": attr.id} for node_id in data_map])
-        .returning(models.NodeAttributeValue.id, models.NodeAttributeValue.node_id)
+        insert(value_model)
+        .values(value_rows)
+        .returning(value_model.id, getattr(value_model, entity))
     )
-    value_id_by_node = {row.node_id: row.id for row in db.execute(stmt)}
+    value_id_by_entity = {row[1]: row[0] for row in db.execute(stmt)}
 
     rows = [
-        {"node_attribute_value_id": value_id_by_node[node_id], column: convert(value)}
-        for node_id, value in data_map.items()
-        if node_id in value_id_by_node
+        {parent_fk: value_id_by_entity[entity_id], column: convert(value)}
+        for entity_id, value in data_map.items()
+        if entity_id in value_id_by_entity
     ]
     if rows:
         db.bulk_insert_mappings(child_model, rows)

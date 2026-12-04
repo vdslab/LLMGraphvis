@@ -44,16 +44,23 @@ def _members(result):
     return [component["node_ids"] for component in result["components"]]
 
 
-def test_undirected_bottlenecks_and_closure_do_not_mutate(db, graph):
-    assert _members(analysis_connected_components(graph.id)) == [
-        ["a", "b", "c", "d"],
-        ["e"],
-    ]
-    assert analysis_bridges(graph.id)["bridges"] == [["c", "d"]]
-    assert analysis_articulation_points(graph.id)["node_ids"] == ["c"]
+def test_undirected_bottlenecks_save_attributes_but_do_not_mutate(db, graph):
+    components = analysis_connected_components(graph.id)
+    assert _members(components) == [["a", "b", "c", "d"], ["e"]]
+    bridges = analysis_bridges(graph.id)
+    assert bridges["bridges"] == [["c", "d"]]
+    points = analysis_articulation_points(graph.id)
+    assert points["node_ids"] == ["c"]
     assert analysis_transitivity(graph.id)["transitivity"] == pytest.approx(0.6)
+    # Results are saved as attributes (ADR 0052); the graph itself is untouched.
+    assert components["saved_attribute"] == "connected_component"
+    assert bridges["saved_attribute"] == "is_bridge"
+    assert points["saved_attribute"] == "is_articulation_point"
+    assert {a.attribute_name for a in db.query(models.NodeAttribute)} == {
+        "connected_component",
+        "is_articulation_point",
+    }
     assert db.query(models.Network).count() == 1
-    assert db.query(models.NodeAttribute).count() == 0
     assert db.query(models.Edge).count() == 4
 
 
