@@ -163,6 +163,7 @@ def extract_backbone(
         db,
         suffix=f"Backbone ({rule})",
         description=description or f"Edge backbone of network {network_id}: {rule}",
+        preserve_layout=True,
         initialize_layout=False,
         reuse_existing=False,
         edge_pks=kept,
@@ -180,7 +181,8 @@ def extract_backbone(
             f"{stats['edges']} of {len(edges)} edges and all {len(node_ids)} nodes; "
             f"{stats['connected_parts']} connected parts, the largest with "
             f"{stats['largest_part_nodes']} nodes. Degrees and centralities computed "
-            "on it describe the thinned network. Select it with network_select, "
-            "calculate a layout, then render."
+            "on it describe the thinned network. It keeps the parent's positions; "
+            "show it with visualization_switch_network, and recompute a layout if "
+            "the thinned structure should be laid out on its own."
         ),
     }

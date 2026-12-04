@@ -15,6 +15,7 @@ from .extract import (
 from .atomic import (
     subgraph_extract_nodes,
     subgraph_extract_filter,
+    subgraph_extract_ego,
     network_select,
 )
 from .suggest import (
@@ -35,6 +36,7 @@ __all__ = [
     "subgraph_high_degree_nodes",
     "subgraph_extract_nodes",
     "subgraph_extract_filter",
+    "subgraph_extract_ego",
     "network_select",
     "subgraph_suggest_reduction",
     "subgraph_edge_backbone",

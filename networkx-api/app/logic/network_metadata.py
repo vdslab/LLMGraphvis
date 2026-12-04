@@ -25,16 +25,30 @@ def update_network_metadata(
 
 
 def get_network_metadata(db: Session, network_id: int) -> Dict[str, Any]:
-    """Returns network metadata as a dictionary."""
+    """Returns network metadata as a dictionary.
+
+    `parent_network_id` is the network this one was extracted from (None for
+    an uploaded network) and `main_network_id` the uploaded network at the
+    root of its extraction tree.
+    """
     network = db.query(models.Network).filter(models.Network.id == network_id).first()
     if not network:
         raise ValueError(f"Network {network_id} not found")
 
+    # The root of the extraction tree: the network the user uploaded.
+    main = network
+    while main.parent_network_id is not None:
+        parent = db.get(models.Network, main.parent_network_id)
+        if parent is None:
+            break
+        main = parent
     return {
         "id": network.id,
         "name": network.name,
         "description": network.description,
         "is_directed": network.is_directed,
+        "parent_network_id": network.parent_network_id,
+        "main_network_id": main.id,
         "created_at": str(network.created_at),
         "visual_state": {
             "last_layout_name": network.last_layout_name,

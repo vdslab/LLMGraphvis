@@ -9,6 +9,7 @@ from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
 from app.logic.extraction import extract_nodes
 from app.logic.filter import get_nodes_by_filter, top_ranked_node_ids
+from app.logic.subgraph import ego_node_ids
 from app.schemas.filter import AttributeCondition
 
 
@@ -29,10 +30,11 @@ def subgraph_extract_nodes(
 ) -> dict:
     """Extract an induced subgraph; return created_network_id without switching.
 
-    Copies source attributes but excludes derived metrics and coordinates.
-    Each call creates a fresh snapshot; does not reuse an older named result.
-    Does not calculate layout, select a network, style, or render. To display it,
-    call network_select, a layout tool, then visualization_generate explicitly.
+    Copies source attributes (derived metrics excluded) and the parent's
+    positions and styles. Each call creates a fresh snapshot; it does not reuse
+    an older result. Does not switch the view or render: to show the subgraph,
+    call visualization_switch_network with created_network_id. Call a layout_*
+    tool on it only to rearrange it.
     """
     with get_db_context() as db:
         return extract_nodes(network_id, node_ids, db, description)
@@ -73,6 +75,8 @@ def subgraph_extract_filter(
     largest component is categories ["0"] on 'connected_component', and the
     most central nodes are rank_by plus top_n. Source data is copied, derived
     metrics are excluded; recompute metrics on the extracted network when needed.
+    The parent's positions and styles are kept. Does not switch the view: show
+    it with visualization_switch_network(created_network_id).
     """
     if not conditions and top_n is None:
         raise ValueError(
@@ -88,6 +92,46 @@ def subgraph_extract_filter(
         if top_n is not None:
             matches = top_ranked_node_ids(network_id, matches, rank_by, top_n, db)
         return extract_nodes(network_id, matches, db, description)
+
+
+@mcp.tool()
+@handle_tool_errors
+def subgraph_extract_ego(
+    network_id: Annotated[int, Field(description="Source network ID.")],
+    center_node_id: Annotated[
+        str,
+        Field(
+            description="Exact ID of the center node; resolve a name with node_search."
+        ),
+    ],
+    radius: Annotated[
+        int,
+        Field(
+            ge=1,
+            le=5,
+            description="Hop radius: 1 = direct neighbours, 2 = neighbours of neighbours. Hops ignore edge direction.",
+        ),
+    ] = 1,
+    description: Annotated[
+        Optional[str], Field(description="Purpose of this extracted network.")
+    ] = None,
+) -> dict:
+    """Extract the ego network of one node; return created_network_id without switching.
+
+    Keeps the center, every node within `radius` hops (ignoring direction, so
+    nodes pointing at the center count too) and the edges between them, with
+    their direction. Copies attributes (derived metrics excluded) and the
+    parent's positions and styles. Does not switch the view: show it with
+    visualization_switch_network(created_network_id).
+    """
+    with get_db_context() as db:
+        center, node_ids = ego_node_ids(network_id, center_node_id, radius, db)
+        return extract_nodes(
+            network_id,
+            node_ids,
+            db,
+            description or f"Ego network of '{center}' (radius {radius}).",
+        )
 
 
 @mcp.tool()

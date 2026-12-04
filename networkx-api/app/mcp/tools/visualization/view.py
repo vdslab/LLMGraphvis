@@ -19,11 +19,17 @@ from app.mcp.tools.params import NetworkId
 def visualization_highlight(
     network_id: NetworkId,
     node_ids: Annotated[
-        List[str],
+        Optional[List[str]],
         Field(
-            description="Exact node IDs to bring forward (resolve names with node_search). With edges='path', list them in route order, e.g. the `path` from analysis_shortest_path."
+            description="Exact node IDs to bring forward (resolve names with node_search). With edges='path', list them in route order, e.g. the `path` from analysis_shortest_path. Omit when subgraph_id is given."
         ),
-    ],
+    ] = None,
+    subgraph_id: Annotated[
+        Optional[int],
+        Field(
+            description="Highlight every node of this subgraph (a created_network_id extracted from network_id, directly or through intermediate subgraphs) on network_id's canvas. Use it to show where a subgraph sits in its parent, or to colour only its nodes with `color`. Give either node_ids or subgraph_id."
+        ),
+    ] = None,
     edges: Annotated[
         Literal["induced", "path", "incident", "none"],
         Field(
@@ -60,7 +66,7 @@ def visualization_highlight(
     ] = False,
 ) -> dict:
     """
-    Highlights individual nodes by node_ids, a neighbourhood, or a route, and dims everything else.
+    Highlights individual nodes by node_ids, a neighbourhood, a route, or the nodes of a subgraph, and dims everything else.
 
     Use this to focus on nodes or show a path WITHOUT extracting a subgraph: the
     whole network stays on screen and every analysis still runs on it. Extract
@@ -75,7 +81,15 @@ def visualization_highlight(
         dict: A summary of the re-rendered drawing; `legend.highlight` reports how many
         nodes and edges are highlighted.
     """
+    if (node_ids is None) == (subgraph_id is None):
+        raise ValueError(
+            "Give exactly one of node_ids or subgraph_id; got "
+            f"node_ids={'set' if node_ids is not None else 'None'}, "
+            f"subgraph_id={subgraph_id!r}."
+        )
     with get_db_context() as db:
+        if subgraph_id is not None:
+            node_ids = view_state.subgraph_members(network_id, subgraph_id, db)
         config = view_state.resolve_highlight(
             network_id, db, node_ids, edges, neighbor_hops, dim_opacity, color
         )

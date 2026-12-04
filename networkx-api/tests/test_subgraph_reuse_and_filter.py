@@ -82,8 +82,12 @@ def test_node_filter_matches_numeric_looking_text_and_reports_the_total(
     monkeypatch.setattr(db, "close", lambda: None)
 
     with patch("app.core.database.SessionLocal", return_value=db):
-        result = node_filter(network_id=nid, attribute_name=attr, value="1", limit=2)
+        result = node_filter(
+            network_id=nid,
+            conditions=[AttributeCondition(attribute_name=attr, categories=["1"])],
+            limit=2,
+        )
 
     assert result["count"] == 5
-    assert result["truncated"] is True
+    assert result["omitted"] == 3
     assert len(result["nodes"]) == 2

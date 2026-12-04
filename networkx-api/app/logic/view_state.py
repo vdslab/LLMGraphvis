@@ -39,6 +39,35 @@ def _require_nodes(graph: nx.Graph, node_ids: Iterable[str]) -> None:
         )
 
 
+def subgraph_members(network_id: int, subgraph_id: int, db) -> List[str]:
+    """Node IDs of `subgraph_id`, which must be extracted from `network_id`.
+
+    The subgraph may be a child, grandchild or deeper; its nodes keep the IDs
+    they have in every ancestor, so they can be highlighted there.
+    """
+    from common import models
+
+    subgraph = db.get(models.Network, subgraph_id)
+    if subgraph is None:
+        raise ValueError(f"Network {subgraph_id} not found.")
+    ancestor = subgraph
+    while ancestor is not None and ancestor.id != network_id:
+        parent_id = ancestor.parent_network_id
+        ancestor = db.get(models.Network, parent_id) if parent_id else None
+    if ancestor is None or subgraph_id == network_id:
+        raise ValueError(
+            f"Network {subgraph_id} was not extracted from network {network_id}, so "
+            "its nodes cannot be highlighted there. Pass the network it was "
+            "extracted from (or one of that network's ancestors) as network_id."
+        )
+    return [
+        row.node_id
+        for row in db.query(models.Node.node_id).filter(
+            models.Node.network_id == subgraph_id
+        )
+    ]
+
+
 def resolve_highlight(
     network_id: int,
     db,
