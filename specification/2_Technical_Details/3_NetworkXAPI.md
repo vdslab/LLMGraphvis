@@ -350,13 +350,19 @@ networkx ではなくアプリが消費するので、`@register` の `app_param
 （skill 側のテストが数字の混入を検出する）。skill に書いた数値はコードを変えても
 追従せず、食い違いを検出できないためである。
 
-## 3.6. REST API と MCP ツールの二重の入口
+## 3.6. REST の入口は呼び出し元のあるものだけ
 
-同じ機能に、エージェント経由（MCP ツール）と直接呼び出し（REST）の 2 つの入口がある。
+エージェントが使う機能は MCP ツールとして作る。REST の入口は、backend か評価スクリプトが呼ぶものだけを置く（[ADR 0051](../4_Decisions/0051-rest-only-where-called.md)）。
 
-**方針**: 計算とデータ操作のロジックは `app/logic/` に一本化し、MCP ツールと REST エンドポイントはいずれもその薄いラッパとして実装する。**片方の入口にしか存在しない機能を作ってはならない。**
+**方針**: 計算とデータ操作のロジックは `app/logic/` に一本化し、MCP ツールと REST エンドポイントはいずれもその薄いラッパとして実装する。REST の入口は、呼び出し元を作るときに一緒に足す。**呼び出し元のない入口は作らない。**
 
-**根拠**: REST 側は backend からの直接操作（ユーザーの操作と描画データの取得）とデバッグに必要であり、MCP 側はエージェントに必要である。ロジックを重複させると、片方だけが修正された状態が生まれ、「チャットでは正しいのに直接叩くと違う」という再現困難な差異になる。
+**根拠**: 以前は「片方の入口にしか存在しない機能を作らない」という規則があり、サブグラフ生成や中心性の計算にも REST の入口があった。どれもテスト以外から呼ばれず、引数の変更に追従させる手間だけがかかっていた。`POST …/visualization` は描画データを `build_visualization` とは別の方法で組み立てており、ツールと違う結果を返す入口になっていた。ロジックの重複を防ぐには、ロジックを `app/logic/` に置く規則だけで足りる。
+
+いまある呼び出し元は次の 3 つである。
+
+- backend のアップロード：`POST …/import`、`POST …/layout/initial`、`GET …/visualization`
+- backend の export と描画データの取得：`GET …/export`、`GET …/visualization`
+- 評価スクリプトのスナップショット：`GET …/metadata`、`GET …/attributes/nodes`、`GET …/attributes/edges`
 
 アップロード時の初期化は REST の入口だけを使う（`POST …/import`、`POST …/layout/initial`、`GET …/visualization`）。`POST …/import` は GraphML を JSON に包まずに XML の本文として受け取り、上限は受付と同じ 50MB である。`GET …/visualization` は `visualization_generate` と同じ `build_visualization(with_quality=True)` を返す（[ADR 0035](../4_Decisions/0035-upload-over-rest.md)）。
 

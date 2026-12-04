@@ -1,3 +1,5 @@
+from common import models
+
 # Mock Data
 GRAPHML_CONTENT = """<?xml version="1.0" encoding="UTF-8"?>
 <graphml xmlns="http://graphml.graphdrawing.org/xmlns"
@@ -18,68 +20,30 @@ def test_health_check(client):
     assert response.json() == {"status": "ok"}
 
 
-def test_initialize_network(client):
-    # Use a unique ID to avoid collision if DB is shared/persistent
-    network_id = 9991
-
+def _imported(client, db) -> int:
+    """A network saved through the upload pipeline's routes (ADR 0035)."""
+    network = models.Network(name="Endpoints")
+    db.add(network)
+    db.commit()
     response = client.post(
-        "/api/v1/networks/initialize",
-        json={"network_id": network_id, "graphml_data": GRAPHML_CONTENT},
+        f"/api/v1/networks/{network.id}/import", content=GRAPHML_CONTENT.encode()
     )
+    assert response.status_code == 200, response.text
+    return response.json()["network_id"]
 
-    assert response.status_code == 200
-    data = response.json()
-    assert data["status"] == "initialized"
-    assert data["network_id"] == network_id
 
-    # Verify metadata is accessible
+def test_initial_layout_is_recorded_in_metadata(client, db):
+    network_id = _imported(client, db)
+
+    response = client.post(f"/api/v1/networks/{network_id}/layout/initial")
+
+    assert response.status_code == 200, response.text
+    layout_name = response.json()["layout"]
     meta_response = client.get(f"/api/v1/networks/{network_id}/metadata")
     assert meta_response.status_code == 200
     meta = meta_response.json()
     assert meta["id"] == network_id
-    # Default layout should be forceatlas2 as per previous fixes
-    assert meta["last_layout_name"] == "forceatlas2"
-
-
-def test_generate_visualization(client):
-    network_id = 9991  # Re-use from above (assuming persistent or sequential run)
-
-    # Initialize again just to be safe if order varies
-    client.post(
-        "/api/v1/networks/initialize",
-        json={"network_id": network_id, "graphml_data": GRAPHML_CONTENT},
-    )
-
-    req_body = {
-        "layout_name": "forceatlas2",
-        "node_size_config": {
-            "attribute": "forceatlas2_x",
-            "min": 10.0,
-            "max": 20.0,
-            "default": 15.0,
-        },
-    }
-
-    response = client.post(
-        f"/api/v1/networks/{network_id}/visualization", json=req_body
-    )
-    assert response.status_code == 200
-    data = response.json()
-    assert "nodes" in data
-    assert "links" in data
-    assert len(data["nodes"]) == 2
-    assert len(data["links"]) == 1
-
-    # Verify strict layout update
-    assert any(n["id"] == "n0" for n in data["nodes"])
-    # Circle layout usually puts nodes on unit circle, but coordinates vary.
-    # Just checking we got a response is good enough for integration.
-
-    # Verify metadata persistence
-    meta_response = client.get(f"/api/v1/networks/{network_id}/metadata")
-    meta = meta_response.json()
-    assert meta["last_layout_name"] == "forceatlas2"
-    assert meta["last_node_size_config"]["default"] == 15
+    assert meta["last_layout_name"] == layout_name
 
 
 def test_missing_network(client):
@@ -87,12 +51,8 @@ def test_missing_network(client):
     assert response.status_code == 404
 
 
-def test_export_network_returns_graphml(client):
-    network_id = 9992
-    client.post(
-        "/api/v1/networks/initialize",
-        json={"network_id": network_id, "graphml_data": GRAPHML_CONTENT},
-    )
+def test_export_network_returns_graphml(client, db):
+    network_id = _imported(client, db)
 
     response = client.get(f"/api/v1/networks/{network_id}/export")
 

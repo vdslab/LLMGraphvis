@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
@@ -9,102 +9,7 @@ from common import models
 logger = get_logger(__name__)
 
 # Type aliases for better readability
-NodeSearchResult = Dict[str, Any]
 NodeDetails = Dict[str, Any]
-
-
-def search_nodes(
-    network_id: int,
-    query: str,
-    attribute_name: Optional[str] = None,
-    limit: int = 10,
-    db: Session = None,
-) -> List[NodeSearchResult]:
-    """Search for nodes in a network.
-
-    Args:
-        network_id: The ID of the network to search in.
-        query: The search string.
-        attribute_name: Optional. If provided, search only within this attribute's
-            values.
-                        If None, search against node_id and label.
-        limit: Max number of results to return.
-        db: Database session.
-
-    Returns:
-        List of dicts containing node info (id, node_id, label, and matched attribute if
-        applicable).
-    """
-    logger.info(
-        f"Searching nodes in network {network_id} (query='{query}', "
-        f"attr='{attribute_name}', limit={limit})"
-    )
-
-    results = []
-
-    if attribute_name:
-        results = _search_by_attribute(db, network_id, query, attribute_name, limit)
-    else:
-        results = _search_default(db, network_id, query, limit)
-
-    logger.info(f"Found {len(results)} matches")
-    return results
-
-
-def _search_by_attribute(
-    db: Session, network_id: int, query: str, attribute_name: str, limit: int
-) -> List[NodeSearchResult]:
-    """Find matches in Text Attributes with the given name.
-
-    Args:
-        db: Database session.
-        network_id: The ID of the network.
-        query: The search string.
-        attribute_name: The name of the attribute to search in.
-        limit: Max number of results.
-
-    Returns:
-        List of matching nodes.
-    """
-    # Join: Node -> NodeAttributeValue -> NodeAttribute (filter name) ->
-    # NodeTextAttributeValue (filter value)
-    query_results = (
-        db.query(models.Node, models.NodeTextAttributeValue.text_value)
-        .join(
-            models.NodeAttributeValue,
-            models.Node.id == models.NodeAttributeValue.node_id,
-        )
-        .join(
-            models.NodeAttribute,
-            models.NodeAttributeValue.attribute_id == models.NodeAttribute.id,
-        )
-        .join(
-            models.NodeTextAttributeValue,
-            models.NodeAttributeValue.id
-            == models.NodeTextAttributeValue.node_attribute_value_id,
-        )
-        .filter(
-            models.Node.network_id == network_id,
-            models.NodeAttribute.attribute_name == attribute_name,
-            models.NodeTextAttributeValue.text_value.ilike(
-                _contains(query), escape=_LIKE_ESCAPE
-            ),
-        )
-        .order_by(models.Node.node_id)
-        .limit(limit)
-        .all()
-    )
-
-    results = []
-    for node, match_value in query_results:
-        results.append(
-            {
-                "id": node.node_id,  # Return the string ID used in GraphML
-                "label": node.label,
-                "match": match_value,
-            }
-        )
-    return results
 
 
 _LIKE_ESCAPE = "\\"
@@ -168,13 +73,6 @@ def find_nodes(network_id: int, query: str, limit: int, db: Session) -> Dict[str
         for node in rows
     ]
     return {"nodes": nodes, "total": total, "omitted": total - len(nodes)}
-
-
-def _search_default(
-    db: Session, network_id: int, query: str, limit: int
-) -> List[NodeSearchResult]:
-    """`find_nodes` without the counts."""
-    return find_nodes(network_id, query, limit, db)["nodes"]
 
 
 def get_node_details(

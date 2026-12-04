@@ -79,9 +79,7 @@ def test_visualization_route_builds_what_the_mcp_tool_builds(client, db):
         f"/api/v1/networks/{network_id}/import",
         content=_graphml(nodes=12, note_chars=12).encode("utf-8"),
     ).json()["network_id"]
-    layout = client.post(
-        f"/api/v1/networks/{imported}/layout", json={"layout_name": "forceatlas2"}
-    )
+    layout = client.post(f"/api/v1/networks/{imported}/layout/initial")
     assert layout.status_code == 200, layout.text
 
     response = client.get(f"/api/v1/networks/{imported}/visualization")
