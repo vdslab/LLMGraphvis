@@ -178,6 +178,36 @@ def _fingerprint(tool_name: str, args: Dict[str, Any]) -> str:
         return f"{tool_name}:{sorted(map(str, args))}"
 
 
+# Tools whose scope must be the network on screen (ADR 0053). Creating a
+# subgraph from another network, switching to one, and highlighting a subgraph
+# on its ancestor (that ancestor is on screen) are not restricted.
+_SCOPED_PREFIXES = ("analysis_", "layout_", "visualization_")
+_UNSCOPED = {"visualization_switch_network"}
+
+
+@hook(HookEvent.PRE_TOOL, tools="*", priority=42, name="guard_scope_is_shown_network")
+def guard_scope_is_shown_network(ctx: HookContext) -> Optional[ToolCallDecision]:
+    """Refuse analysis, layout or styling of a network that is not on screen.
+
+    The analysis scope is always the shown network: a result computed on a
+    network the user cannot see has no visible meaning, and styling one changes
+    nothing on screen. `visualization_switch_network` moves the screen first.
+    """
+    name = ctx.tool_name or ""
+    if name in _UNSCOPED or not name.startswith(_SCOPED_PREFIXES):
+        return None
+    requested = ctx.args.get("network_id")
+    shown = ctx.turn_state.get("network_id") or ctx.network_id
+    if not isinstance(requested, int) or not shown or requested == shown:
+        return None
+    return ToolCallDecision.deny(
+        f"Network {requested} is not on screen; network {shown} is. Analyses, "
+        f"layouts and styles apply to the network on screen. To work on network "
+        f"{requested}, first call visualization_switch_network(network_id="
+        f"{requested}); to work on what is shown, use network_id={shown}."
+    )
+
+
 @hook(HookEvent.PRE_TOOL, tools="*", priority=40, name="guard_repeat_call")
 def guard_repeat_call(ctx: HookContext) -> Optional[ToolCallDecision]:
     """Refuse the Nth identical call in a turn.
@@ -219,9 +249,10 @@ EXPENSIVE_TOOLS: Dict[str, Dict[str, Optional[str]]] = {
         "complexity": "O(N*M)",
         "mitigation_arg": None,
         "advice": (
-            "use analysis_degree_centrality or analysis_pagerank instead, or "
-            "extract a smaller subgraph first (for example subgraph_k_core or "
-            "subgraph_largest_component)"
+            "use analysis_harmonic_centrality only after shrinking the network, "
+            "analysis_degree_centrality or analysis_pagerank instead, or extract a "
+            "smaller subgraph first (a k-core or the largest component, with "
+            "subgraph_extract_filter on core_number or connected_component)"
         ),
     },
     "analysis_harmonic_centrality": {
@@ -339,12 +370,12 @@ def guard_attribute_exists(ctx: HookContext) -> Optional[ToolCallDecision]:
             f"user which one they mean rather than picking one."
         )
 
-    if arg_name == "metric":
+    if arg_name in ("metric", "rank_by"):
         return ToolCallDecision.defer(
             f"Ranking was deferred because '{requested}' is not an attribute of "
             f"this network yet. Available: {_format_candidates(known)}. Run the "
             "matching analysis_* tool first; it saves the attribute and states "
-            "the exact name in its result. Then call node_get_top_ranked again."
+            f"the exact name in its result. Then call {tool_name} again."
         )
 
     return ToolCallDecision.deny(

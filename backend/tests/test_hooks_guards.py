@@ -859,3 +859,45 @@ class TestGuardNetworkOwnership:
     def test_local_tools_are_not_checked(self):
         c = ctx("switch_to_main_network", {})
         assert guards.guard_network_ownership(c) is None
+
+
+# --------------------------------------------------------------------------
+# guard_scope_is_shown_network (ADR 0053)
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "tool", ["analysis_pagerank", "layout_spring", "visualization_set_node_color"]
+)
+def test_scope_guard_refuses_work_on_a_network_not_on_screen(tool):
+    decision = guards.guard_scope_is_shown_network(
+        ctx(tool, {"network_id": 9}, network_id=7)
+    )
+
+    assert decision.action == "deny"
+    assert "visualization_switch_network(network_id=9)" in decision.reason
+
+
+@pytest.mark.parametrize(
+    "tool, args",
+    [
+        ("analysis_pagerank", {"network_id": 7}),
+        ("visualization_switch_network", {"network_id": 9}),
+        # Creating and listing never change the screen, so any network is fine.
+        ("subgraph_extract_filter", {"network_id": 9}),
+        ("node_filter", {"network_id": 9}),
+        ("network_list_node_attributes", {"network_id": 9}),
+    ],
+)
+def test_scope_guard_allows_the_shown_network_and_unscoped_tools(tool, args):
+    assert guards.guard_scope_is_shown_network(ctx(tool, args, network_id=7)) is None
+
+
+def test_scope_guard_follows_a_switch_made_earlier_in_the_turn():
+    state = new_turn_state(10)
+    hook_ctx = ctx(
+        "analysis_pagerank", {"network_id": 9}, network_id=7, turn_state=state
+    )
+    state["network_id"] = 9  # what on_view_switch records
+
+    assert guards.guard_scope_is_shown_network(hook_ctx) is None

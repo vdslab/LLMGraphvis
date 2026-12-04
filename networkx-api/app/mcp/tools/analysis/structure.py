@@ -27,7 +27,7 @@ def analysis_core_number(network_id: NetworkId, limit: Limit = 20) -> dict:
 
     The core number is the largest k such that the node is in the k-core, the
     part of the network where every node has at least k neighbours inside it.
-    Directed graphs use in-degree plus out-degree. Self-loops are rejected.
+    Directed graphs use in-degree plus out-degree. Self-loops are ignored (counted in `self_loops_ignored`).
     Isolated nodes have core number zero. This measures cohesive structure, not
     shortest-path importance. Does not extract, switch or render.
 

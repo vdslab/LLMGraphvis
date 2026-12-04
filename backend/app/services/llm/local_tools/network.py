@@ -1,4 +1,8 @@
-"""Moving the chat between a network and the networks it was extracted from."""
+"""Moving the chat between a network and the networks it was extracted from.
+
+Deprecated (ADR 0053): the context names the parent and main network, and
+`visualization_switch_network` moves to either. Kept so old conversations run.
+"""
 
 from sqlalchemy.orm import Session
 
@@ -57,6 +61,7 @@ TOOLS = [
             "when the user wants to go back to the original full graph."
         ),
         handler=switch_to_main_network,
+        deprecated=True,
     ),
     LocalTool(
         name="switch_to_parent_network",
@@ -66,5 +71,6 @@ TOOLS = [
             "hierarchy."
         ),
         handler=switch_to_parent_network,
+        deprecated=True,
     ),
 ]

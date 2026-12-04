@@ -18,8 +18,11 @@ LOCAL_TOOL_NAMES = frozenset(_TOOLS)
 
 
 def get_local_tools():
-    """Every local tool's definition, as the model is shown it."""
-    return [tool.definition() for tool in _TOOLS.values()]
+    """The definitions of the local tools offered to the model.
+
+    A deprecated tool is left out but still runs if called.
+    """
+    return [tool.definition() for tool in _TOOLS.values() if not tool.deprecated]
 
 
 def is_local_tool(tool_name: str) -> bool:

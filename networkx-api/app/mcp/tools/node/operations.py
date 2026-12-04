@@ -1,6 +1,6 @@
 import json
 import logging
-from typing import Annotated, List, Optional
+from typing import Annotated, List, Literal, Optional
 
 from pydantic import Field
 
@@ -12,7 +12,7 @@ from app.logic import filter as filter_logic
 from app.logic.exploration import MAX_COMPARED_NODES
 from app.logic.utils.graph_builder import build_graph_from_db
 from app.mcp.tools.params import NetworkId
-from app.schemas.filter import AttributeCondition, Range
+from app.schemas.filter import AttributeCondition
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +96,8 @@ def node_get_top_ranked(
     ] = "desc",
 ) -> str:
     """
+    Deprecated: use node_filter with rank_by. Kept for old conversations.
+
     Returns the top N nodes ranked by a specific numeric attribute.
 
     Use this to find the most central, influential, or highly-scored nodes.
@@ -116,60 +118,44 @@ def node_get_top_ranked(
 @handle_tool_errors
 def node_filter(
     network_id: NetworkId,
-    attribute_name: Annotated[
-        str,
+    conditions: Annotated[
+        list[AttributeCondition],
         Field(
-            description="Attribute name to filter by (e.g., 'country', 'community')."
+            description="AND between attribute conditions; OR between categories and numeric ranges within each condition, exactly as in subgraph_extract_filter. Empty lists every node (useful with rank_by)."
         ),
-    ],
-    value: Annotated[
+    ] = [],
+    rank_by: Annotated[
         Optional[str],
-        Field(description="Exact match value (text or numeric as string)."),
+        Field(
+            description="Numeric node attribute to order the matches by, e.g. 'degree_centrality' or 'pagerank'; each listed node then carries its `value`. Compute the metric first. Omit to list matches by node ID."
+        ),
     ] = None,
-    min_value: Annotated[
-        Optional[float], Field(description="Minimum numeric value (inclusive).")
-    ] = None,
-    max_value: Annotated[
-        Optional[float], Field(description="Maximum numeric value (inclusive).")
-    ] = None,
+    order: Annotated[
+        Literal["desc", "asc"],
+        Field(
+            description="With rank_by: 'desc' lists the highest first, 'asc' the lowest."
+        ),
+    ] = "desc",
     limit: Annotated[
-        int, Field(description="Maximum number of nodes to return.")
-    ] = 100,
+        int, Field(ge=1, le=200, description="How many nodes to list.")
+    ] = 20,
 ) -> dict:
-    """
-    Lists nodes matching a specific attribute condition WITHOUT creating a new network.
+    """List nodes matching attribute conditions, optionally ranked, WITHOUT creating a network.
 
-    Use this for inspection/reporting (e.g., "list all Austrian composers", "find nodes with degree > 10").
-    Do NOT use this to get node IDs for subgraph creation — use `subgraph_extract_filter` (atomic)
-    or `subgraph_create_by_filter` (legacy compound) instead, which avoid context window limits
-    by filtering server-side.
+    One tool for "which nodes are X", "the top 10 by PageRank" and "the most
+    central nodes of community 3": conditions select, rank_by orders. It uses
+    the same arguments as subgraph_extract_filter, so a listing can be checked
+    and then extracted (pass top_n there for the ranked case). Read-only.
 
     Returns:
-        dict: {"count": int (all matches), "truncated": bool (True when more than
-        `limit` matched), "nodes": [{"id": str, "label": str}] (at most `limit`)}
+        dict: {"count": all matches, "omitted": matches not listed, "nodes":
+        [{"id", "label"} plus "value" when ranked]; with rank_by also
+        "unranked", matches that have no numeric value}.
     """
     with get_db_context() as db:
-        condition = AttributeCondition(attribute_name=attribute_name)
-
-        if value is not None:
-            # Match the text form and, when it parses, the numeric form: a
-            # community label "3" is stored as text, a year 2001 as a float.
-            condition.categories = [value]
-            try:
-                condition.categories.append(float(value))
-            except ValueError:
-                pass
-
-        if min_value is not None or max_value is not None:
-            condition.ranges = [Range(min=min_value, max=max_value)]
-
-        nodes = filter_logic.get_nodes_by_filter(network_id, [condition], db)
-
-        return {
-            "count": len(nodes),
-            "truncated": len(nodes) > limit,
-            "nodes": nodes[:limit],
-        }
+        return filter_logic.list_nodes(
+            network_id, conditions, db, rank_by=rank_by, order=order, limit=limit
+        )
 
 
 @mcp.tool()

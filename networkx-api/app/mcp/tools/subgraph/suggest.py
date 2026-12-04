@@ -23,13 +23,15 @@ def subgraph_suggest_reduction(
     """Measure ways to shrink a large network, without creating anything.
 
     Read-only. For each candidate it reports the node and edge counts that would
-    remain, what is dropped and what is kept, and the existing tool and
-    arguments that would apply it: the largest connected part
-    (`subgraph_largest_component`), a k-core (`subgraph_k_core`, with the sizes
-    of the other k levels), the most connected nodes
-    (`subgraph_high_degree_nodes`), and, for categorical attributes with only a
-    few values, the size of each group (`subgraph_extract_filter`; replace
-    `<value>` with the chosen values), and, for a dense network, edge
+    remain, what is dropped and what is kept, and the tool and arguments that
+    would apply it. The largest connected part, a k-core (with the sizes of the
+    other k levels, `other_k`) and the most connected nodes are
+    `subgraph_extract_filter` calls on an attribute that the analysis under
+    `first` saves (`connected_component`, `core_number`, `degree_centrality`):
+    call `first` unless that attribute was already saved on this network, then
+    the extraction. For categorical attributes with only a few values it gives
+    the size of each group (`subgraph_extract_filter`; replace `<value>` with
+    the chosen values), and, for a dense network, edge
     backbones that keep every node but only its k strongest edges
     (`subgraph_edge_backbone`, with the edges and connected parts each k
     leaves; the remedy for a hairball). A candidate is omitted when it does not
@@ -53,7 +55,8 @@ def subgraph_suggest_reduction(
 
     Present the candidates to the user and let them choose; reducing changes
     what every later analysis is computed on. Applying one is a call to the
-    named tool.
+    named tool (after `first`, when present); it creates the network without
+    showing it.
 
     Returns:
         dict: {"nodes", "edges", "large", "large_threshold_nodes",

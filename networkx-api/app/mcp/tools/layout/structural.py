@@ -220,7 +220,8 @@ def layout_bfs(
 
     Only nodes reachable from `start` are laid out, so on a disconnected graph the other
     components will not be positioned meaningfully. Extract the relevant component first
-    (`subgraph_largest_component`) or use an ego network if that matters.
+    (`subgraph_extract_filter` on a saved component id) or use
+    `subgraph_extract_ego` if that matters.
 
     After calling this, use `visualization_generate` to render the result.
 

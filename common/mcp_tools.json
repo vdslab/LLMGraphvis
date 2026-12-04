@@ -366,12 +366,11 @@
   "node_ids"
  ],
  "node_filter": [
-  "attribute_name",
+  "conditions",
   "limit",
-  "max_value",
-  "min_value",
   "network_id",
-  "value"
+  "order",
+  "rank_by"
  ],
  "node_get_details": [
   "network_id",
@@ -428,6 +427,12 @@
   "network_id",
   "radius"
  ],
+ "subgraph_extract_ego": [
+  "center_node_id",
+  "description",
+  "network_id",
+  "radius"
+ ],
  "subgraph_extract_filter": [
   "conditions",
   "description",
@@ -480,6 +485,7 @@
   "neighbor_hops",
   "network_id",
   "node_ids",
+  "subgraph_id",
   "zoom_to"
  ],
  "visualization_reset_style": [

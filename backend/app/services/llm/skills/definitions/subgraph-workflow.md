@@ -1,8 +1,8 @@
 ---
 name: subgraph-workflow
-description: Extract a network, select the analysis context, lay it out, and render as separate decisions. Load before extracting or switching networks.
+description: Create a subgraph, show it, colour it on its parent, and go back, as separate decisions. Load before extracting a subset or switching the shown network.
 triggers: [subgraph, 部分グラフ, サブグラフ, filter, フィルタ, 絞り, 抽出, extract, 切り出, only, のみ, だけ, component, 連結成分, ego, 近傍, neighbor, k-core, コア, 戻, back, parent, 親]
-related_tools: [subgraph_extract_filter, subgraph_extract_nodes, subgraph_create_from_nodes, subgraph_ego_network, subgraph_k_core, subgraph_community, subgraph_largest_component, subgraph_high_degree_nodes, network_select, subgraph_list, visualization_switch_network, analysis_connected_components, visualization_generate, layout_forceatlas2, layout_spring, layout_profile, ask_user, switch_to_parent_network, switch_to_main_network]
+related_tools: [subgraph_extract_filter, subgraph_extract_nodes, subgraph_extract_ego, subgraph_list, visualization_switch_network, visualization_highlight, node_filter, analysis_connected_components, analysis_core_number, layout_profile, visualization_generate, ask_user]
 ---
 
 ## Extract only to change the scope of analysis
@@ -12,52 +12,49 @@ request: use `visualization_highlight` / `visualization_set_viewport`
 (`view-navigation`). The whole network stays on screen and in scope. Extract
 when the user wants later analysis or layout to run on the subset alone.
 
-## Separate selection, extraction, and viewing
+## Create
 
-Use `subgraph_extract_filter` for attribute conditions. Conditions use
-`attribute_name`, with AND across conditions and OR among categories/ranges.
-Use `subgraph_extract_nodes` when the user named IDs or analysis returned a small
-set of IDs. Do not enumerate thousands of IDs to simulate an attribute filter.
-For communities, filter the exact saved community attribute and value.
+Creating never changes what is shown. Each tool returns `created_network_id`.
 
-These tools return `created_network_id` and leave the active network and canvas
-unchanged. They create a fresh induced subgraph, copy source attributes, and
-exclude derived metrics and coordinates. They do not inherit visual styles.
+| The user wants | Tool |
+|---|---|
+| Nodes matching attribute values or ranges | `subgraph_extract_filter` with `conditions` |
+| The top N by a metric, optionally within conditions | `subgraph_extract_filter` with `rank_by` and `top_n` |
+| Nodes they named, or a short list an analysis returned | `subgraph_extract_nodes` |
+| A node and its neighbourhood | `subgraph_extract_ego` with `radius` |
 
-If the user asked only to create or compare a subset, analysis can use the
-returned ID explicitly while staying on the current graph. If the user asked
-to view it, use this sequence:
+Structural cuts are filters on a saved attribute: the largest component is
+`connected_component` (or `weakly_connected_component` on a directed network)
+in category `"0"`; a k-core is `core_number` with a minimum of k. Run the
+analysis first when the attribute is not listed yet. A community is its saved
+community attribute and value. Do not enumerate thousands of IDs to imitate a
+filter. To check a selection before creating it, `node_filter` takes the same
+`conditions` and `rank_by` and lists the nodes.
 
-1. Extract with the appropriate atomic tool.
-2. `network_select(network_id=created_network_id)` changes subsequent analysis.
-3. Calculate a layout on that network (`layout_profile` picks one when the user named none; see `layout`).
-4. Recompute any metrics needed for encoding; use the returned attribute names.
-5. `visualization_generate` draws the result.
+The subgraph keeps the parent's positions and styles, and copies its imported
+attributes; derived metrics are not copied. If a filtering request is
+ambiguous, ask one concrete question with `ask_user` and wait.
 
-Report the resulting scope. Do not imply that centrality computed on the parent
-is a property of the subgraph. If a filtering request is ambiguous, ask one
-concrete question with `ask_user` and wait; do not extract before the answer.
+## Show
 
-## Preserve an existing spatial arrangement
+Call `visualization_switch_network` with the created ID whenever the user asked
+to see the subset or to analyse it alone. It draws the subgraph where its nodes
+were in the parent, and from then on every analysis, layout and style applies
+to it. Do not switch when the user only asked to create or compare.
 
-For an explicit request to keep parent positions, the legacy
-`subgraph_create_from_nodes(..., preserve_layout=True)` remains available.
-Unlike the atomic tools, legacy `subgraph_create_*`, `subgraph_ego_network`,
-`subgraph_k_core`, `subgraph_community`, and other older extraction tools
-**automatically switch and render** through a backend hook. Do not repeat the
-switch. When `preserve_layout=False`, they also compute an initial layout.
-Use these only when that compound behavior matches the user's request.
-Derived metrics are excluded even when positions are retained, so recompute
-before interpreting or mapping them.
+After switching, recompute any metric you will report or encode: a metric
+computed on the parent is not a property of the subgraph. Offer a fresh layout
+(`layout_profile`, then `visualization_generate`) when the parent's positions
+leave the subset crowded or scattered.
 
-## Return to an earlier network
+## Colour a subgraph on its parent
 
-Use `subgraph_list` to discover saved children.
-- To **switch and view** an existing subgraph immediately, call
-  `visualization_switch_network(network_id=...)`, which updates the active context
-  and re-renders the saved view in one step.
-- Alternatively, `network_select` updates only the analysis context without
-  drawing; follow it with `visualization_generate` to display it.
-- `switch_to_parent_network` and `switch_to_main_network` are local shortcuts
-  that traverse up the hierarchy and also render. Explain the scope change
-  without exposing implementation details.
+To show where a subgraph sits in the whole network, stay on the parent and call
+`visualization_highlight` with `subgraph_id`. To restyle the subgraph itself,
+switch to it and use the ordinary style tools.
+
+## Go back
+
+`[Current Network Context]` names the parent and the main (original) network.
+Return with `visualization_switch_network` to either ID; `subgraph_list` finds
+other subgraphs. Say which network results now describe.

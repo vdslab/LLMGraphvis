@@ -210,32 +210,29 @@ sequenceDiagram
     participant DB
 
     User->>LLM: "次数中心性が高い上位2ノードのサブグラフを作って"
-    LLM->>Backend: node_get_top_ranked(metric="degree", k=2)
-    Backend->>NetworkXAPI: Call MCP Tool: node_get_top_ranked
-    NetworkXAPI->>DB: Calculate & Query
-    DB-->>NetworkXAPI: Top Nodes List
-    NetworkXAPI-->>Backend: [{"node_id": "n1", ...}, {"node_id": "n2", ...}]
-    Backend-->>LLM: Top Nodes Data
+    LLM->>Backend: analysis_degree_centrality()
+    Backend->>NetworkXAPI: Call MCP Tool: analysis_degree_centrality
+    NetworkXAPI->>DB: degree_centrality を属性として保存
+    NetworkXAPI-->>Backend: 上位ノードと保存した属性名
 
-    LLM->>Backend: subgraph_create_from_nodes(node_ids=["n1", "n2"])
-    Backend->>NetworkXAPI: Call MCP Tool: subgraph_create_from_nodes
+    LLM->>Backend: subgraph_extract_filter(rank_by="degree_centrality", top_n=2)
+    Backend->>NetworkXAPI: Call MCP Tool: subgraph_extract_filter
     NetworkXAPI->>DB: Check if same subgraph exists
     DB-->>NetworkXAPI: Existing ID (if found) or None
     alt Subgraph Exists
-        NetworkXAPI-->>Backend: Reuse Existing ID
+        NetworkXAPI-->>Backend: 既存の created_network_id
     else Subgraph Not Exists
-        NetworkXAPI->>DB: Create Subgraph Network
-        DB-->>NetworkXAPI: New Network ID
-        NetworkXAPI-->>Backend: Subgraph Info
+        NetworkXAPI->>DB: サブグラフを作成（親の座標とスタイルを引き継ぐ）
+        NetworkXAPI-->>Backend: created_network_id
     end
-    
-    note right of Backend: Backend Automatically Updates Chat Context<br/>(chat.network_id = subgraph_id)
-    Backend->>DB: Update Chat.network_id
-    Backend-->>LLM: Success Message w/ Context Switch Info
+    note right of Backend: 表示は変えない（ADR 0053）
 
-    LLM->>Backend: visualization_generate(focus_network_id=...)
-    Backend-->>User: Render Update
+    LLM->>Backend: visualization_switch_network(network_id=created_network_id)
+    Backend->>DB: チャットのネットワーク参照を更新
+    Backend-->>User: Render Update（親の中にあった位置のまま描く）
 ```
+
+上位 N 件の選び方は `node_filter` と同じ引数で、一覧で確かめてから同じ引数で切り出せる。
 
 ## 6.6. パスサブグラフ作成フロー
 
@@ -260,15 +257,14 @@ sequenceDiagram
     NetworkXAPI->>NetworkXAPI: 最短経路を算出
     NetworkXAPI-->>Backend: 経路上のノードID列
 
-    LLM->>Backend: subgraph_create_from_nodes(node_ids=経路上のノード)
-    Backend->>NetworkXAPI: Call MCP Tool: subgraph_create_from_nodes
+    LLM->>Backend: subgraph_extract_nodes(node_ids=経路上のノード)
+    Backend->>NetworkXAPI: Call MCP Tool: subgraph_extract_nodes
     NetworkXAPI->>DB: サブグラフを作成
-    NetworkXAPI-->>Backend: new_network_id を含む結果
+    NetworkXAPI-->>Backend: created_network_id
 
-    note right of Backend: POST_TOOL フックが new_network_id を検出し、<br/>描画と表示ネットワークの切替を行う
+    LLM->>Backend: visualization_switch_network(network_id=created_network_id)
     Backend->>DB: チャットのネットワーク参照を更新
-
-    Backend-->>LLM: 成功メッセージ
+    Backend-->>User: Render Update
     LLM-->>Backend: 最終応答メッセージ
 ```
 
@@ -322,15 +318,14 @@ sequenceDiagram
     NetworkXAPI-->>Backend: Success
     
     note right of LLM: 2. 上位ノードを特定
-    LLM->>Backend: node_get_top_ranked(metric="degree", k=1)
-    Backend->>NetworkXAPI: Call MCP Tool: node_get_top_ranked
-    NetworkXAPI-->>Backend: [{"node_id": "n1", ...}]
+    LLM->>Backend: node_filter(rank_by="degree_centrality", limit=1)
+    Backend->>NetworkXAPI: Call MCP Tool: node_filter
+    NetworkXAPI-->>Backend: [{"id": "n1", "value": ...}]
     
-    note right of LLM: 3. Ego Networkを作成
-    LLM->>Backend: subgraph_ego_network(center="n1", radius=1)
-    Backend->>NetworkXAPI: Call MCP Tool: subgraph_ego_network
-    NetworkXAPI-->>Backend: subgraph_id (e.g., 999)
-    note right of Backend: Context Switch -> 999
+    note right of LLM: 3. Ego Networkを作成（表示は変えない）
+    LLM->>Backend: subgraph_extract_ego(center_node_id="n1", radius=1)
+    Backend->>NetworkXAPI: Call MCP Tool: subgraph_extract_ego
+    NetworkXAPI-->>Backend: created_network_id (e.g., 999)
 
     note right of LLM: 4. 複合ルールで可視化生成 (Pattern 2: Contextual Subgraph)
     LLM->>Backend: visualization_generate({<br/>  network_id: 12345,<br/>  focus_network_id: 999,<br/>  node_size_config: {attribute: "degree_centrality"},<br/>  node_label_config: {attribute: "name"},<br/>  context_config: {color: "gray", opacity: 0.3},<br/>  focus_config: {node_color_config: {static_color: "lightblue"}},<br/>  custom_node_colors: [{node_id: "n1", color: "blue"}]<br/>})
@@ -355,19 +350,19 @@ sequenceDiagram
 
     User->>LLM: "今のEgo Networkだけを詳しく見たい"
     
-    note right of LLM: コンテキストにあるサブグラフIDを特定
-    
-    note right of LLM: network_id をサブグラフIDに切り替えて可視化を要求 (Pattern 3: Isolated Subgraph)
-    LLM->>Backend: visualization_generate({<br/>  network_id: 999, <br/>  focus_network_id: null <br/>})
-    Backend->>NetworkXAPI: Call MCP Tool: visualization_generate
-    
-    note right of Backend: Explicit Network Switch -> 999
+    note right of LLM: 作ったときに返った ID を使う
+    LLM->>Backend: visualization_switch_network(network_id=999)
+    Backend->>NetworkXAPI: Call MCP Tool: visualization_switch_network
+    note right of Backend: チャットのネットワーク参照 -> 999
     Backend->>DB: Update Chat.network_id
 
-    NetworkXAPI->>DB: Fetch Nodes of Network 999
-    NetworkXAPI-->>Backend: Render Data (nodes/links of subgraph only)
-    Backend-->>User: Render Update
+    NetworkXAPI->>DB: 999 の保存済みの見た目（親から引き継いだ座標とスタイル）
+    NetworkXAPI-->>Backend: 受領結果
+    Backend-->>User: Render Update (nodes/links of subgraph only)
 ```
+
+親の画面のままサブグラフの位置だけを示すときは、切り替えずに
+`visualization_highlight(subgraph_id=999)` を使う。
 
 ## 6.10. ネットワーク階層ナビゲーションフロー
 
@@ -397,7 +392,7 @@ sequenceDiagram
 
 **目的:** 現在のサブグラフから、一つ上の階層（親ネットワーク）に戻るフローです。
 
-**設計判断: 相対的な移動はバックエンド内のローカルツールが担う。** 「一つ上に戻る」「最初のグラフに戻る」は、移動先の ID をモデルが知っている必要がない操作である。ID を要求すると、モデルは親を調べるための呼び出しを 1 回余分に行うことになり、しかも取り違える余地が生まれる。そのためこれらは NetworkXAPI のツールではなく、バックエンドのプロセス内ツール（`switch_to_parent_network` / `switch_to_main_network`）として提供する。移動先の解決はチャットの状態を持つバックエンドが行う。
+**設計判断: 親と main の ID はコンテキストで渡す。** 「一つ上に戻る」「最初のグラフに戻る」のために、以前はバックエンドのローカルツール（`switch_to_parent_network` / `switch_to_main_network`）を置いていた。いまは毎ターンの `[Current Network Context]` に親と main の ID を書くので、モデルは調べる呼び出しなしに `visualization_switch_network` を呼べる。表示を変える経路を 1 つにするため、ローカルツールは非推奨にした（ADR [0053](../4_Decisions/0053-create-and-show-are-separate-tools.md)）。
 
 ```mermaid
 sequenceDiagram
@@ -406,10 +401,9 @@ sequenceDiagram
     participant Backend
     participant DB
 
+    note over Backend, LLM: コンテキスト: "Hierarchy: a subgraph extracted from network 5; the main network is 1"
     User->>LLM: "一つ上の階層に戻って"
-    LLM->>Backend: switch_to_parent_network()
-    note right of Backend: 移動先はバックエンドが解決する
-    Backend->>DB: 現在のネットワークの親を取得
+    LLM->>Backend: visualization_switch_network(network_id=5)
     Backend->>DB: チャットのネットワーク参照を親へ更新
     Backend-->>User: Render Update
 ```
@@ -434,17 +428,14 @@ sequenceDiagram
     NetworkXAPI-->>Backend: [Age (float), Gender (string)]
     
     note right of LLM: 2. 条件を構築して実行
-    LLM->>Backend: subgraph_create_by_filter(<br/>  conditions=[<br/>    {attribute: "Age", ranges: [{min: 20, max: 29}]},<br/>    {attribute: "Gender", categories: ["Female"]}<br/>  ]<br/>)
-    Backend->>NetworkXAPI: Call MCP Tool: subgraph_create_by_filter
+    LLM->>Backend: subgraph_extract_filter(<br/>  conditions=[<br/>    {attribute: "Age", ranges: [{min: 20, max: 29}]},<br/>    {attribute: "Gender", categories: ["Female"]}<br/>  ]<br/>)
+    Backend->>NetworkXAPI: Call MCP Tool: subgraph_extract_filter
     NetworkXAPI->>DB: Query Nodes Matching Conditions (AND/OR Logic)
     NetworkXAPI->>DB: Create Subgraph Network
-    NetworkXAPI-->>Backend: Subgraph Info (new_network_id)
+    NetworkXAPI-->>Backend: created_network_id
     
-    note right of Backend: Context Switch -> new_network_id
+    LLM->>Backend: visualization_switch_network(network_id=created_network_id)
     Backend->>DB: Update Chat.network_id
-    
-    Backend-->>LLM: Success
-    LLM->>Backend: visualization_generate(network_id={new_network_id})
     Backend-->>User: Render Update
 ```
 
@@ -478,7 +469,7 @@ sequenceDiagram
 
 ## 6.13. ツール実行ループとコンテキスト切り替え
 
-**目的:** ReAct ループの内部、特に **表示ネットワークの自動切り替え** の仕組みを定義します。
+**目的:** ReAct ループの内部、特に **表示ネットワークの切り替え** の仕組みを定義します。
 
 ### 6.13.1. 実行ループの構造
 
@@ -490,17 +481,18 @@ sequenceDiagram
 | :--- | :--- |
 | 引数に現在のネットワーク ID を補完する | PRE / 正規化 |
 | 高コストな計算や存在しない属性を拒否する | PRE / ガード |
-| 新しいネットワークが生まれたら表示を切り替えて描画する | POST |
+| 表示を切り替えるツールの後に、チャットの参照を更新して描画する | POST |
+| 表示していないネットワークへの分析を拒否する | PRE / ガード |
 | 可視化データを含む結果を描画する | POST |
 | ツールを呼ばずに終わろうとしたターンを継続させる | NO_TOOL_CALLS |
 
 **新しい挙動を追加するときは、フックとして登録する。** ループ本体に条件を書き足してはならない。この制約の根拠は [1_Backend.md](./1_Backend.md) 1.7.1 を参照。
 
-### 6.13.2. サブグラフ作成時の自動コンテキスト切り替え
+### 6.13.2. サブグラフを作ってから表示する
 
-サブグラフを作成するツールは、描画も表示切替も行わない。**結果に新しいネットワーク ID を含めるだけである。** それを検出して副作用を起こすのは POST フックの役割である。
+サブグラフを作るツールは、描画も表示切替も行わない。**結果に作ったネットワークの ID（`created_network_id`）を含めるだけである。** 表示を変えるのは `visualization_switch_network` だけで、その後に POST フックがチャットの参照を更新して描画する（ADR [0053](../4_Decisions/0053-create-and-show-are-separate-tools.md)）。
 
-この分離により、サブグラフを作るツールが何種類あっても、切り替えと描画の実装は 1 箇所で済む。
+以前は、作るツールが `new_network_id` を返し、POST フックがそれを見て自動で切り替えていた。「作るだけ」と「表示する」を組み合わせられなかったので分けた。非推奨の複合ツールのためにこのフックは残っている。
 
 ```mermaid
 sequenceDiagram
@@ -511,32 +503,30 @@ sequenceDiagram
     participant MCP as NetworkXAPI
     participant DB as Database
 
-    Note over Engine: ループ開始（現在のネットワーク = 親）
+    Note over Engine: ループ開始（表示中 = 親）
 
     Engine->>LLM: 会話履歴を送信
-    LLM-->>Engine: ツール呼び出し要求: subgraph_largest_component
-
+    LLM-->>Engine: ツール呼び出し要求: subgraph_extract_filter
     Note over Engine: PRE フックが network_id を補完
-    Engine->>Queue: SSE送信 "tool_execution" (開始)
     Engine->>MCP: ツール実行
-    MCP->>DB: サブグラフを作成・保存
-    MCP-->>Engine: 実行結果 { "new_network_id": ... }
+    MCP->>DB: サブグラフを作成（親の座標とスタイルを引き継ぐ）
+    MCP-->>Engine: 実行結果 { "created_network_id": ... }
+    Note over Engine: 表示は親のまま
 
-    Note over Engine, Hook: ★ POST フックが new_network_id を検出 ★
+    LLM-->>Engine: ツール呼び出し要求: visualization_switch_network
+    Engine->>MCP: ツール実行
+    MCP-->>Engine: 受領結果
     Engine->>Hook: POST_TOOL ディスパッチ
     Hook->>DB: チャットのネットワーク参照を更新
     Hook->>MCP: GET …/visualization（REST、新しいネットワークに対して。1.2.5）
     MCP-->>Hook: レンダリングデータ
     Hook->>Queue: SSE送信 "render_update"
 
-    Engine->>Queue: SSE送信 "tool_execution" (完了)
-    Engine->>Engine: 結果を履歴に追加
-
-    Note over Engine: 次のイテレーション（現在のネットワーク = サブグラフ）
+    Note over Engine: 次のイテレーション（表示中 = サブグラフ）
 
     Engine->>LLM: 会話履歴（結果含む）を送信
     LLM-->>Engine: 最終応答
     Engine->>Queue: SSE送信（終端イベント）
 ```
 
-**この図が示す最も重要な点**: サブグラフ作成の直後、ユーザーの後続の指示（「それを赤く塗って」）は、明示的な指定なしに新しいサブグラフへ適用される。表示中のネットワークが会話の状態として保持されているためである（[1_Backend.md](./1_Backend.md) 1.4.1）。
+**この図が示す最も重要な点**: サブグラフへ切り替えた後、ユーザーの後続の指示（「それを赤く塗って」）は、明示的な指定なしにそのサブグラフへ適用される。表示中のネットワークが会話の状態として保持されているためである（[1_Backend.md](./1_Backend.md) 1.4.1）。

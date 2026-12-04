@@ -192,8 +192,13 @@ LLM にそのまま送られる「プロンプト表面」であり、本仕様�
 - **尺度に合わないスタイルは警告で返す**。色・サイズ・太さのツールは、描いた
   尺度が属性の `measurement` と合わないとき戻り値に `encoding_note` を含める。
   拒否しない理由は [4_Database.md](./4_Database.md) 4.5.3。
-- **部分グラフ作成ツールは `new_network_id` を返す**。Backend の POST_TOOL フック
-  がこれを検出して自動的に描画と表示切替を行うため、ツール自身は描画しない。
+- **部分グラフを作るツールは表示を変えない**。`created_network_id` を返すだけで、
+  表示するのは `visualization_switch_network` である（ADR
+  [0053](../4_Decisions/0053-create-and-show-are-separate-tools.md)）。作ったサブグラフは
+  親の座標とスタイルを引き継ぐので、表示すると親の中にあった位置のまま見える。
+  k-core や最大連結成分のような構造による切り出しは、保存済みの属性に対する
+  `subgraph_extract_filter` で行う。非推奨の複合ツールだけが `new_network_id` を返し、
+  Backend の POST_TOOL フックがそれを見て表示を切り替える。
 
 ### 3.5.1. `size` が面積である理由
 
@@ -271,7 +276,11 @@ LLM にそのまま送られる「プロンプト表面」であり、本仕様�
 
 `subgraph_suggest_reduction` は読み取り専用である。候補ごとに、残るノード数とエッジ数、
 失われるもの、適用に使う既存ツールと引数を返し、何も作らない。適用は名前の挙がった
-ツールの普通の呼び出しになる（`layout_suggest_parameters` と同じ形）。
+ツールの普通の呼び出しになる（`layout_suggest_parameters` と同じ形）。最大連結成分、
+k-core、次数による切り出しは、属性を保存する分析（`first`）と、その属性に対する
+`subgraph_extract_filter` の 2 回の呼び出しで適用する。作るツールと表示するツールを
+分けたので（ADR [0053](../4_Decisions/0053-create-and-show-are-separate-tools.md)）、
+構造ごとの専用ツールを使わない。
 「k-core にしますか？」では選べないが、「1,343 ノードが残ります」なら選べる。
 削減すると以後の分析範囲が変わるので、選ぶのは利用者であり、エージェントは提案だけを行う
 （[ADR 0034](../4_Decisions/0034-large-network-reduction.md)、3.5.3a）。

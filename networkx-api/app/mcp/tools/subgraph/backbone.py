@@ -45,8 +45,10 @@ def subgraph_edge_backbone(
     neighbours instead (reported as `strength`).
 
     Creates a child network and returns created_network_id with the edges,
-    connected parts and largest part it has. Does not select, lay out or
-    render: call network_select, a layout tool, then visualization_generate.
+    connected parts and largest part it has. It keeps the parent's positions
+    and styles but does not change what is shown: call
+    visualization_switch_network to show it, then a layout tool and
+    visualization_generate to lay out the thinned edges.
     Metrics computed on it describe the thinned network.
     `subgraph_suggest_reduction` measures several k before you choose.
     """

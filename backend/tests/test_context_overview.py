@@ -456,3 +456,25 @@ async def test_context_summary_labels_computed_descriptions_apart():
     assert "  Description: Club the member joined" in summary
     assert "  Meaning: Share of time a random walk spends at each node." in summary
     assert "`Meaning:` line is written by this system" in summary
+
+
+@pytest.mark.asyncio
+async def test_context_summary_names_the_parent_and_main_of_a_subgraph():
+    """The IDs needed to go back are in the context (ADR 0053)."""
+    subgraph = {**METADATA, "id": 9, "parent_network_id": 5, "main_network_id": 1}
+    with _patch_resources(metadata=subgraph):
+        summary = await context.build_context_summary(9)
+
+    assert "Network ID: 9 (the network on screen)" in summary
+    assert "subgraph extracted from network 5; the main network is 1" in summary
+    assert "visualization_switch_network" in summary
+
+
+@pytest.mark.asyncio
+async def test_context_summary_says_when_the_network_is_the_main_one():
+    main = {**METADATA, "parent_network_id": None, "main_network_id": 1}
+    with _patch_resources(metadata=main):
+        summary = await context.build_context_summary(1)
+
+    assert "this is the main network" in summary
+    assert "the main network is" not in summary

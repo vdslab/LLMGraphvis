@@ -114,8 +114,7 @@ block is written only by `engine.py` and `markup.sanitize_model_output`.
 Auto-discovered from `@mcp.tool()` functions in
 `networkx-api/app/mcp/tools/{domain}/`. Naming is `domain_verb`: `network_*`,
 `node_*`, `subgraph_*`, `analysis_*`, `layout_*`, `visualization_*`. Local tools
-in `backend/.../local_tools/`: `switch_to_main_network`,
-`switch_to_parent_network`, `skill_load`, `tool_search`, `ask_user`,
+in `backend/.../local_tools/`: `skill_load`, `tool_search`, `ask_user`,
 `offer_parameter_tuning`, `apply_parameter_tuning`.
 
 **To add a tool**: `@mcp.tool()` + `@handle_tool_errors`, listed in its
@@ -148,6 +147,8 @@ Rationale: `specification/2_Technical_Details/3_NetworkXAPI.md`.
   and never saved (ADR 0023).
 - **Focus is a view, not an extraction.** Highlight to look; extract only to
   change the scope of analysis.
+- **Create, then show** (ADR 0053). `subgraph_*` never switches the view;
+  only `visualization_switch_network` does, and analysis runs on what is shown.
 - **Results do not grow with the network** (ADR 0024): per-node/edge tools take
   a `limit`, return the top entries plus a summary, and say what they omitted.
 - **One layout, one declaration.** Each declares its nx call, parameter
@@ -186,10 +187,9 @@ so a broken one looks like an empty network (`test_resources_return_data_not_err
 
 ### Deprecated but retained
 
-`network_initialize`, `visualization_apply_layout` (= `visualization_generate`)
-and `analysis_detect_communities` (= per-algorithm tools) stay for old
-conversations; never use them in new code. `DEPRECATED_TOOL_NAMES` in
-`llm/tool_catalog.py` hides them from `tool_search`.
+Tools in `DEPRECATED_TOOL_NAMES` (`llm/tool_catalog.py`) stay for old
+conversations and are hidden from `tool_search`; never use them in new code.
+A deprecated local tool sets `deprecated=True`.
 
 ## Running and testing
 

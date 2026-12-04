@@ -1,4 +1,8 @@
-"""Create an induced subgraph without layout, context switching, or rendering."""
+"""Create an induced subgraph without context switching or rendering.
+
+The child inherits the parent's coordinates and styles, so showing it with
+`visualization_switch_network` draws it where it sat in the parent (ADR 0053).
+"""
 
 from sqlalchemy.orm import Session
 
@@ -25,13 +29,18 @@ def extract_nodes(
         sorted(selected),
         db,
         description=description,
+        preserve_layout=True,
         initialize_layout=False,
         reuse_existing=False,
     )
-    # Legacy new_network_id triggers an automatic view switch in the backend.
+    # Never `new_network_id`: that would make the backend switch the view.
     return {
         "created_network_id": result["new_network_id"],
         "source_network_id": network_id,
         "node_count": len(selected),
-        "content": "Extracted. Select the network, calculate a layout, then render.",
+        "content": (
+            "Extracted with the parent's positions and styles; the view is "
+            "unchanged. To show it, call visualization_switch_network with "
+            "created_network_id."
+        ),
     }

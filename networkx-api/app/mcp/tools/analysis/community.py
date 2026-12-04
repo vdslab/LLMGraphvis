@@ -63,7 +63,7 @@ def analysis_detect_communities(
     'greedy_modularity_community', 'label_propagation_community'). Always read the
     returned status message from this tool to get the exact attribute name that was
     saved, then use that exact name with `visualization_set_node_color` or
-    `subgraph_community` — do not assume/hardcode a name.
+    `subgraph_extract_filter` — do not assume/hardcode a name.
 
     Returns:
         str: Status message with the exact saved attribute name.

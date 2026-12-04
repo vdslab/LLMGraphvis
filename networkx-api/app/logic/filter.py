@@ -1,4 +1,4 @@
-from typing import Iterable, List, Set
+from typing import Any, Dict, Iterable, List, Optional, Set
 
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
@@ -137,6 +137,17 @@ def _get_nodes_matching_condition(
                         models.NodeTextAttributeValue.text_value == cat
                     )
                 )
+                # "3" also matches a number: a community label is stored as
+                # text, a year or a code as a float.
+                try:
+                    number = float(cat)
+                except ValueError:
+                    continue
+                filters.append(
+                    models.NodeAttributeValue.float_value.has(
+                        models.NodeFloatAttributeValue.float_value == number
+                    )
+                )
             else:
                 # Numeric categories (treat as float exact match)
                 filters.append(
@@ -208,15 +219,7 @@ def get_nodes_by_filter(
     return [{"id": node.node_id, "label": node.label} for node in final_nodes]
 
 
-def top_ranked_node_ids(
-    network_id: int, node_ids: Iterable[str], rank_by: str, top_n: int, db: Session
-) -> List[str]:
-    """The `top_n` of `node_ids` with the highest numeric `rank_by` value.
-
-    Ties are broken by node ID so a rerun picks the same nodes. Nodes without a
-    numeric value are not ranked. The rank itself is never stored (ADR 0052):
-    it would go stale when the metric is recomputed.
-    """
+def _numeric_values(network_id: int, rank_by: str, db: Session) -> Dict[str, float]:
     values = load_node_attribute_values(network_id, rank_by, db)
     if not values:
         raise ValueError(
@@ -235,6 +238,63 @@ def top_ranked_node_ids(
             f"Node attribute '{rank_by}' is not numeric, so it cannot rank "
             "nodes. Use `conditions` with `categories` to select by its values."
         )
-    candidates = [node for node in node_ids if node in numeric]
-    candidates.sort(key=lambda node: (-numeric[node], node))
-    return candidates[:top_n]
+    return numeric
+
+
+def _ranked(node_ids: Iterable[str], numeric: Dict[str, float], order: str):
+    if order not in ("desc", "asc"):
+        raise ValueError(f"order must be 'desc' or 'asc', got {order!r}.")
+    sign = -1 if order == "desc" else 1
+    ranked = [node for node in node_ids if node in numeric]
+    # Ties by node ID, so a rerun picks the same nodes.
+    ranked.sort(key=lambda node: (sign * numeric[node], node))
+    return ranked
+
+
+def top_ranked_node_ids(
+    network_id: int, node_ids: Iterable[str], rank_by: str, top_n: int, db: Session
+) -> List[str]:
+    """The `top_n` of `node_ids` with the highest numeric `rank_by` value.
+
+    Ties are broken by node ID so a rerun picks the same nodes. Nodes without a
+    numeric value are not ranked. The rank itself is never stored (ADR 0052):
+    it would go stale when the metric is recomputed.
+    """
+    return _ranked(node_ids, _numeric_values(network_id, rank_by, db), "desc")[:top_n]
+
+
+def list_nodes(
+    network_id: int,
+    conditions: List[AttributeCondition],
+    db: Session,
+    rank_by: Optional[str] = None,
+    order: str = "desc",
+    limit: int = 20,
+) -> Dict[str, Any]:
+    """Nodes matching `conditions`, ranked by `rank_by` when given (ADR 0053).
+
+    The same selection language as `subgraph_extract_filter`, so a listing can
+    be checked and then extracted with the same arguments. Without `rank_by`
+    nodes are listed by ID.
+
+    Returns:
+        {"nodes": [{"id", "label"[, "value"]}], "count": matches, "omitted":
+        matches not listed, plus `rank_by`, `order` and `unranked` (matches
+        without a numeric value) when ranking}.
+    """
+    matches = get_nodes_by_filter(network_id, conditions, db)
+    labels = {row["id"]: row["label"] for row in matches}
+    result: Dict[str, Any] = {"count": len(matches)}
+    if rank_by:
+        numeric = _numeric_values(network_id, rank_by, db)
+        ranked = _ranked(labels, numeric, order)
+        shown = [
+            {"id": node, "label": labels[node], "value": numeric[node]}
+            for node in ranked[:limit]
+        ]
+        result.update(rank_by=rank_by, order=order, unranked=len(labels) - len(ranked))
+    else:
+        shown = [{"id": node, "label": labels[node]} for node in sorted(labels)[:limit]]
+    result["nodes"] = shown
+    result["omitted"] = len(matches) - len(shown)
+    return result

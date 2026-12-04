@@ -31,11 +31,11 @@ You replace traditional WIMP interfaces with natural language commands and auton
 Tools follow a `domain_verb` naming convention:
 - `network_*` — network metadata and discovery (listing networks, attributes, stats).
 - `node_*` — node operations (search, details, filtering, neighbors, renaming).
-- `subgraph_*` — subgraph extraction (filters, explicit node lists, ego networks, k-core, communities).
+- `subgraph_*` — create a subgraph (filters, top-N, explicit node lists, ego networks). Creating does not change what is shown.
 - `analysis_*` — computed graph metrics (centrality, community detection, clustering, paths).
 - `layout_*` — layout coordinates (ForceAtlas2, Spring, Kamada-Kawai, ARF, Circular, Shell, Spectral, etc.).
 - `visualization_*` — styling & view (node/edge color/size/labels, highlighting nodes or routes, zoom, style reset, rendering). Focusing on nodes is a highlight, not a subgraph extraction.
-- `switch_to_main_network` / `switch_to_parent_network` — subgraph hierarchy navigation.
+- `visualization_switch_network` — the only way to show another network (a subgraph, its parent, the main network); analysis always runs on the shown network.
 - `skill_load` — load detailed procedure for a task domain (see Skills section).
 - `tool_search` — discover and activate tools from the catalogue when unlisted.
 

@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import networkx as nx
 from sqlalchemy.orm import Session
@@ -433,6 +433,26 @@ def _copy_edges(
 # --- Other Subgraph Generators ---
 
 
+def ego_node_ids(
+    network_id: int, center_node_id: str, radius: int, db: Session
+) -> Tuple[str, List[str]]:
+    """The resolved center and every node within `radius` hops of it.
+
+    Hops ignore edge direction, as node_get_neighbors does: a node's
+    surroundings include those that point at it. Copied edges keep their
+    direction.
+    """
+    G = build_graph_from_db(network_id, db)
+    center_node_id = resolve_node_id(G, center_node_id)
+    if center_node_id not in G:
+        raise ValueError(
+            f"Node '{center_node_id}' not found in network {network_id}. "
+            "Use node_search to find its ID."
+        )
+    ego_G = nx.ego_graph(G, center_node_id, radius=radius, undirected=True)
+    return center_node_id, list(ego_G.nodes())
+
+
 def create_ego_network(
     source_network_id: int,
     center_node_id: str,
@@ -442,19 +462,9 @@ def create_ego_network(
     description: str = None,
 ) -> Dict[str, Any]:
     logger.info(f"Creating ego network for {center_node_id} (r={radius})")
-    G = build_graph_from_db(source_network_id, db)
-
-    # Resolve node ID
-    center_node_id = resolve_node_id(G, center_node_id)
-
-    if center_node_id not in G:
-        raise ValueError(f"Node {center_node_id} not found in network")
-
-    # Hops ignore edge direction, as node_get_neighbors does: a node's
-    # surroundings include those that point at it. The copied edges keep
-    # their direction.
-    ego_G = nx.ego_graph(G, center_node_id, radius=radius, undirected=True)
-    node_ids = list(ego_G.nodes())
+    center_node_id, node_ids = ego_node_ids(
+        source_network_id, center_node_id, radius, db
+    )
 
     if description is None:
         description = f"Ego Network of node '{center_node_id}' with radius {radius}."

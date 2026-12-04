@@ -2,7 +2,7 @@
 name: network-reduction
 description: When the network is large (marked "large network" in the context), offer measured ways to shrink it and let the user choose; never shrink on your own. Load on a large network's first analysis turn, before a costly computation on it, or when the user says it is too big or cluttered.
 triggers: [reduce the network, reduction, too large, too big, too many nodes, cluttered, hairball, simplify, 削減, 間引, 縮小, 大きすぎ, 多すぎ, ノードが多, 重い, ごちゃごちゃ, 見づらい, 簡略]
-related_tools: [subgraph_suggest_reduction, subgraph_edge_backbone, subgraph_largest_component, subgraph_k_core, subgraph_high_degree_nodes, subgraph_extract_filter, network_select, visualization_highlight, visualization_set_viewport, ask_user, switch_to_parent_network, switch_to_main_network]
+related_tools: [subgraph_suggest_reduction, subgraph_edge_backbone, subgraph_extract_filter, visualization_switch_network, visualization_highlight, visualization_set_viewport, ask_user]
 ---
 
 ## What "large" means here
@@ -73,13 +73,12 @@ conversation unless they ask.
 
 ## After the user chooses
 
-- Call exactly the tool and arguments the chosen candidate names. For
-  `subgraph_extract_filter`, put the chosen values in `categories`.
-- The legacy tools (`subgraph_largest_component`, `subgraph_k_core`,
-  `subgraph_high_degree_nodes`) switch to and draw the new network themselves,
-  keeping the parent's positions; offer a fresh layout, since positions from
-  the dense parent rarely suit the smaller network. For the atomic
-  `subgraph_extract_filter`, follow `subgraph-workflow`.
+- Call exactly the tools and arguments the chosen candidate names: its
+  `first` analysis unless that attribute is already saved, then its extraction.
+  For a group filter, put the chosen values in `categories`.
+- Show the result with `visualization_switch_network` (`subgraph-workflow`).
+  It keeps the parent's positions; offer a fresh layout, since positions from
+  the dense parent rarely suit the smaller network.
 - Say plainly that results from now on describe the reduced network, and that
-  `switch_to_parent_network` returns to the whole one. Relay the tool result's
-  "Reduction impact" line in the user's words.
+  switching back to the parent named in the context returns to the whole one.
+  Relay the tool result's "Reduction impact" line in the user's words.
