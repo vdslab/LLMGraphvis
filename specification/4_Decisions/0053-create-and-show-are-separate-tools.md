@@ -74,6 +74,12 @@
 - 新しく作るツールは `new_network_id` を返さない。表示を切り替えるのは
   `visualization_switch_network` だけである。
 - backend の `GET /networks/{id}/nodes/top` は、内部で `node_filter` を呼ぶ。
+- `subgraph_suggest_reduction` の最大連結成分・k-core・次数の候補は、属性を保存する分析
+  （`first`）と `subgraph_extract_filter` の 2 回の呼び出しで適用する。k-core の候補を
+  `analysis_core_number` で適用できるよう、このツールは自己ループを拒否せず無視する
+  （無視した数を `self_loops_ignored` で返す）。
+- 表示していないネットワークへの `analysis_*`・`layout_*`・`visualization_*` は、
+  ガード `guard_scope_is_shown_network` が拒否する。
 - 実装：`networkx-api/app/mcp/tools/subgraph/atomic.py`、`logic/extraction.py`、
   `mcp/tools/visualization/view.py`、`mcp/tools/node/operations.py`、`logic/network_metadata.py`、
   backend の `llm/context.py`、`llm/tool_catalog.py`、`llm/local_tools/`、スキル、`prompts.py`。
