@@ -41,7 +41,7 @@ def calculate_centrality(
 ):
     """Compute and persist one metric, keyed by its effective parameters.
 
-    Weights are distances for betweenness/closeness and strengths for
+    Weights are distances for betweenness/closeness/harmonic and strengths for
     eigenvector/PageRank. Node distributions use exact string node IDs.
     NetworkX handles convergence; failures never create a successful cache entry.
     """
@@ -67,7 +67,13 @@ def calculate_centrality(
                 "dangling": dangling,
             }
         )
-    if centrality_type in ("betweenness", "closeness", "eigenvector", "pagerank"):
+    if centrality_type in (
+        "betweenness",
+        "closeness",
+        "harmonic",
+        "eigenvector",
+        "pagerank",
+    ):
         effective_params["weight"] = weight
     if centrality_type in ("degree", "in_degree", "out_degree", "betweenness"):
         effective_params["normalized"] = normalized
@@ -115,7 +121,7 @@ def calculate_centrality(
             raise ValueError(f"{name} requires finite nonnegative values")
         if sum(vector.values()) <= 0:
             raise ValueError(f"{name} requires a positive sum")
-    if weight and centrality_type in {"betweenness", "closeness"}:
+    if weight and centrality_type in {"betweenness", "closeness", "harmonic"}:
         if any(
             not math.isfinite(d[weight]) or d[weight] <= 0
             for _, _, d in G.edges(data=True)
@@ -166,6 +172,9 @@ def calculate_centrality(
         if weight is not None:
             cc_kwargs["distance"] = weight
         centrality = nx.closeness_centrality(G, **cc_kwargs)
+    elif centrality_type == "harmonic":
+        # Like closeness, the weight kwarg is named `distance`.
+        centrality = nx.harmonic_centrality(G, distance=weight)
     elif centrality_type == "eigenvector":
         ev_kwargs: Dict[str, Any] = {
             "max_iter": max_iter if max_iter is not None else 1000

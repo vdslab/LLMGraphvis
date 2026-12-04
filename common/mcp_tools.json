@@ -3,6 +3,10 @@
   "limit",
   "network_id"
  ],
+ "analysis_assortativity": [
+  "attribute",
+  "network_id"
+ ],
  "analysis_attribute_distribution": [
   "attribute",
   "bins",
@@ -84,10 +88,21 @@
   "network_id",
   "top"
  ],
+ "analysis_harmonic_centrality": [
+  "force_recompute",
+  "network_id",
+  "weight"
+ ],
  "analysis_has_path": [
   "network_id",
   "source_node_id",
   "target_node_id"
+ ],
+ "analysis_hits": [
+  "limit",
+  "max_iter",
+  "network_id",
+  "tol"
  ],
  "analysis_in_degree_centrality": [
   "force_recompute",
@@ -156,6 +171,11 @@
   "limit",
   "network_id",
   "node_limit"
+ ],
+ "analysis_structural_holes": [
+  "limit",
+  "network_id",
+  "weight"
  ],
  "analysis_transitivity": [
   "network_id"
@@ -411,7 +431,9 @@
  "subgraph_extract_filter": [
   "conditions",
   "description",
-  "network_id"
+  "network_id",
+  "rank_by",
+  "top_n"
  ],
  "subgraph_extract_nodes": [
   "description",

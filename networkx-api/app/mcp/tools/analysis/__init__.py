@@ -9,6 +9,9 @@ from .centrality import (
     analysis_clustering_coefficient,
     analysis_in_degree_centrality,
     analysis_out_degree_centrality,
+    analysis_harmonic_centrality,
+    analysis_hits,
+    analysis_structural_holes,
 )
 from .community import (
     analysis_detect_communities,
@@ -39,6 +42,7 @@ from .structure import (
     analysis_triangles,
     analysis_edge_betweenness,
     analysis_modularity,
+    analysis_assortativity,
 )
 
 __all__ = [
@@ -50,6 +54,9 @@ __all__ = [
     "analysis_clustering_coefficient",
     "analysis_in_degree_centrality",
     "analysis_out_degree_centrality",
+    "analysis_harmonic_centrality",
+    "analysis_hits",
+    "analysis_structural_holes",
     "analysis_detect_communities",
     "analysis_louvain_communities",
     "analysis_greedy_modularity_communities",
@@ -70,4 +77,5 @@ __all__ = [
     "analysis_triangles",
     "analysis_edge_betweenness",
     "analysis_modularity",
+    "analysis_assortativity",
 ]

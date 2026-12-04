@@ -224,6 +224,30 @@ EXPENSIVE_TOOLS: Dict[str, Dict[str, Optional[str]]] = {
             "subgraph_largest_component)"
         ),
     },
+    "analysis_harmonic_centrality": {
+        "complexity": "O(N*M)",
+        "mitigation_arg": None,
+        "advice": (
+            "use analysis_degree_centrality or analysis_pagerank instead, or "
+            "extract a smaller subgraph first"
+        ),
+    },
+    "analysis_edge_betweenness": {
+        "complexity": "O(N*M)",
+        "mitigation_arg": "k",
+        "advice": (
+            "pass k=500 (or another value well below the node count) to compute an "
+            "approximation from sampled source nodes"
+        ),
+    },
+    "analysis_structural_holes": {
+        "complexity": "quadratic in node degree, summed over all nodes",
+        "mitigation_arg": None,
+        "advice": (
+            "use analysis_betweenness_centrality with k to find brokers, or "
+            "extract a smaller subgraph first"
+        ),
+    },
     "layout_kamada_kawai": {
         "complexity": (
             "O(N^2) in both time and memory (it builds a dense N x N distance matrix)"

@@ -14,6 +14,7 @@ from .definitions import (
 )
 from .stats import get_attribute_stats, get_measurement, get_specific_attribute_stats
 from .values import (
+    bulk_save_edge_attributes,
     bulk_save_node_attributes,
     clear_network_data,
     delete_attribute_values,
@@ -22,6 +23,7 @@ from .values import (
 )
 
 __all__ = [
+    "bulk_save_edge_attributes",
     "bulk_save_node_attributes",
     "clear_network_data",
     "delete_attribute_values",

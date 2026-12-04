@@ -1,9 +1,10 @@
-from typing import List, Set
+from typing import Iterable, List, Set
 
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.core.logging import get_logger
+from app.logic.attributes import load_node_attribute_values
 from app.logic.subgraph import create_subgraph_from_nodes
 from app.schemas.filter import AttributeCondition
 from common import models
@@ -205,3 +206,35 @@ def get_nodes_by_filter(
     )
 
     return [{"id": node.node_id, "label": node.label} for node in final_nodes]
+
+
+def top_ranked_node_ids(
+    network_id: int, node_ids: Iterable[str], rank_by: str, top_n: int, db: Session
+) -> List[str]:
+    """The `top_n` of `node_ids` with the highest numeric `rank_by` value.
+
+    Ties are broken by node ID so a rerun picks the same nodes. Nodes without a
+    numeric value are not ranked. The rank itself is never stored (ADR 0052):
+    it would go stale when the metric is recomputed.
+    """
+    values = load_node_attribute_values(network_id, rank_by, db)
+    if not values:
+        raise ValueError(
+            f"Node attribute '{rank_by}' does not exist or has no values in "
+            f"network {network_id}. Compute it first (for example "
+            "analysis_degree_centrality saves 'degree_centrality') and pass "
+            "the saved attribute name."
+        )
+    numeric = {
+        node: value
+        for node, value in values.items()
+        if isinstance(value, (int, float)) and not isinstance(value, bool)
+    }
+    if not numeric:
+        raise ValueError(
+            f"Node attribute '{rank_by}' is not numeric, so it cannot rank "
+            "nodes. Use `conditions` with `categories` to select by its values."
+        )
+    candidates = [node for node in node_ids if node in numeric]
+    candidates.sort(key=lambda node: (-numeric[node], node))
+    return candidates[:top_n]

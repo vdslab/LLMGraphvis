@@ -1,28 +1,45 @@
-"""Read-only structure and partition measurements."""
+"""Structure and partition measurements.
+
+With `save=True` a per-node or per-edge result is also saved as a derived
+attribute (ADR 0052) and its name returned as `saved_attribute`.
+"""
 
 import math
 
 import networkx as nx
 
+from . import derived
 from .attributes import load_node_attribute_values
 from .paths import path_graph, require_node
 from .result_shaping import shaped_per_node
 from .utils.graph_builder import build_graph_from_db
 
 
-def core_numbers(network_id, db, limit=None):
+def core_numbers(network_id, db, limit=None, save=False):
     graph = build_graph_from_db(network_id, db)
     if nx.number_of_selfloops(graph):
-        raise ValueError("Core numbers require a graph without self-loops")
+        raise ValueError(
+            "Core numbers require a graph without self-loops; this network has "
+            f"{nx.number_of_selfloops(graph)}."
+        )
     values = nx.core_number(graph)
     if limit is None:
-        return {"core_numbers": values, "is_directed": graph.is_directed()}
-    result = shaped_per_node(values, limit, key="core_numbers")
+        result = {"core_numbers": values}
+    else:
+        result = shaped_per_node(values, limit, key="core_numbers")
     result["is_directed"] = graph.is_directed()
+    if save:
+        result["saved_attribute"] = derived.save_node_values(
+            network_id,
+            "core_number",
+            values,
+            db,
+            derived_from="structure:core_number",
+        )
     return result
 
 
-def triangle_counts(network_id, db, nodes=None, limit=None):
+def triangle_counts(network_id, db, nodes=None, limit=None, save=False):
     graph = build_graph_from_db(network_id, db)
     if graph.is_directed():
         raise ValueError("Triangle counts require an undirected graph")
@@ -38,11 +55,24 @@ def triangle_counts(network_id, db, nodes=None, limit=None):
     else:
         result = shaped_per_node(values, limit, key="triangles_by_node")
     result["total_triangles"] = sum(values.values()) // 3
+    if save:
+        # Only a whole-network count is saved; a subset would leave the other
+        # nodes looking like zero.
+        result["saved_attribute"] = derived.save_node_values(
+            network_id, "triangles", values, db, derived_from="structure:triangles"
+        )
     return result
 
 
 def edge_betweenness(
-    network_id, db, k=None, normalized=True, weight=None, seed=42, limit=None
+    network_id,
+    db,
+    k=None,
+    normalized=True,
+    weight=None,
+    seed=42,
+    limit=None,
+    save=False,
 ):
     graph, weight = path_graph(network_id, db, weight)
     if weight and any(data[weight] <= 0 for _, _, data in graph.edges(data=True)):
@@ -55,7 +85,8 @@ def edge_betweenness(
     # Highest traffic first, so a limited result keeps the edges that matter.
     ranked = sorted(values.items(), key=lambda kv: (-kv[1], kv[0]))
     shown = ranked if limit is None else ranked[:limit]
-    return {
+    parameters = {"k": k, "normalized": normalized, "weight": weight, "seed": seed}
+    result = {
         "edges": [
             {"source": source, "target": target, "value": value}
             for (source, target), value in shown
@@ -63,14 +94,21 @@ def edge_betweenness(
         "edge_count": len(values),
         "returned_count": len(shown),
         "omitted": len(values) - len(shown),
-        "parameters": {
-            "k": k,
-            "normalized": normalized,
-            "weight": weight,
-            "seed": seed,
-        },
+        "parameters": parameters,
         "is_directed": graph.is_directed(),
     }
+    if save:
+        result["saved_attribute"] = derived.save_edge_values(
+            network_id,
+            "edge_betweenness",
+            values,
+            db,
+            directed=graph.is_directed(),
+            derived_from="structure:edge_betweenness",
+            params=parameters,
+            weight=weight,
+        )
+    return result
 
 
 def partition_modularity(network_id, db, attribute, weight=None, resolution=1.0):
@@ -104,3 +142,60 @@ def partition_modularity(network_id, db, attribute, weight=None, resolution=1.0)
         "resolution": resolution,
         "is_directed": graph.is_directed(),
     }
+
+
+def assortativity(network_id, db, attribute=None):
+    """Degree assortativity, and optionally that of one node attribute.
+
+    One number for the whole network, so nothing is saved. A text attribute
+    uses `attribute_assortativity_coefficient`, a numeric one
+    `numeric_assortativity_coefficient`.
+    """
+    graph = build_graph_from_db(network_id, db)
+    if graph.number_of_edges() == 0:
+        raise ValueError(
+            "Assortativity needs at least one edge; this network has none."
+        )
+    result = {
+        "degree_assortativity": _finite_or_none(
+            nx.degree_assortativity_coefficient(graph)
+        ),
+        "is_directed": graph.is_directed(),
+    }
+    if attribute:
+        values = load_node_attribute_values(network_id, attribute, db)
+        if not values:
+            raise ValueError(
+                f"Node attribute '{attribute}' does not exist or has no values in "
+                f"network {network_id}. Use an attribute from the network's listing."
+            )
+        missing = [node for node in graph if values.get(node) is None]
+        if missing:
+            raise ValueError(
+                f"Node attribute '{attribute}' has no value for {len(missing)} of "
+                f"{len(graph)} nodes (for example {sorted(missing)[:5]}); "
+                "assortativity needs a value on every node."
+            )
+        nx.set_node_attributes(graph, values, "value")
+        numeric = all(isinstance(v, (int, float)) for v in values.values())
+        coefficient = (
+            nx.numeric_assortativity_coefficient(graph, "value")
+            if numeric
+            else nx.attribute_assortativity_coefficient(graph, "value")
+        )
+        result["attribute"] = attribute
+        result["attribute_kind"] = "numeric" if numeric else "categorical"
+        result["attribute_assortativity"] = _finite_or_none(coefficient)
+    if None in (
+        result["degree_assortativity"],
+        result.get("attribute_assortativity", 0),
+    ):
+        result["note"] = (
+            "A null coefficient is undefined: every edge joins nodes with the "
+            "same value (for example a regular graph for degree)."
+        )
+    return result
+
+
+def _finite_or_none(value):
+    return value if value is not None and math.isfinite(value) else None

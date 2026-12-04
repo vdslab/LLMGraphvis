@@ -29,6 +29,8 @@ NODE_ATTRIBUTE_TOOLS = {
     "node_get_top_ranked",
     "node_filter",
     "subgraph_community",
+    "subgraph_extract_filter",
+    "analysis_assortativity",
     "layout_bipartite",
     "layout_multipartite",
 }
@@ -45,6 +47,7 @@ ATTRIBUTE_ARG_NAMES = (
     "community_attribute",
     "metric",
     "partition_attribute",
+    "rank_by",
 )
 
 

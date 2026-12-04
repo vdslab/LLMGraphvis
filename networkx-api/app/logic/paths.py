@@ -1,9 +1,10 @@
-"""Read-only path queries with explicit cost semantics."""
+"""Path queries with explicit cost semantics; only distances can be saved."""
 
 import math
 
 import networkx as nx
 
+from . import derived
 from .result_shaping import limit_values, summarize_values
 from .utils.graph_builder import build_graph_from_db
 
@@ -63,7 +64,13 @@ def single_source_distances(
     cutoff=None,
     limit=None,
     targets=None,
+    save=False,
 ):
+    """Distances from `source` to the nodes it reaches.
+
+    With `save`, every reachable node's distance is saved as
+    `distance_from_<source>` (ADR 0052), whatever `limit` or `targets` lists.
+    """
     if cutoff is not None and (not math.isfinite(cutoff) or cutoff < 0):
         raise ValueError("cutoff must be a finite nonnegative distance")
     graph, weight = path_graph(network_id, db, weight, method)
@@ -89,7 +96,7 @@ def single_source_distances(
         distances = {node: reachable.get(node) for node in targets}
     elif limit is not None:
         distances = limit_values(reachable, limit, ascending=True)
-    return {
+    result = {
         "source": source,
         "distances": distances,
         "returned_count": len(distances),
@@ -101,6 +108,22 @@ def single_source_distances(
         "method": method if weight else "unweighted",
         "is_directed": graph.is_directed(),
     }
+    if save:
+        result["saved_attribute"] = derived.save_node_values(
+            network_id,
+            f"distance_from_{source}",
+            reachable,
+            db,
+            derived_from="path:distance",
+            params={
+                "source": source,
+                "weight": weight,
+                "method": result["method"],
+                "cutoff": cutoff,
+            },
+            weight=weight,
+        )
+    return result
 
 
 def has_path(network_id, source, target, db):

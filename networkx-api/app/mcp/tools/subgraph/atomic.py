@@ -1,6 +1,6 @@
 """Extraction tools with no implicit visual side effects."""
 
-from typing import Annotated
+from typing import Annotated, Optional
 
 from pydantic import Field
 
@@ -8,7 +8,7 @@ from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
 from app.logic.extraction import extract_nodes
-from app.logic.filter import get_nodes_by_filter
+from app.logic.filter import get_nodes_by_filter, top_ranked_node_ids
 from app.schemas.filter import AttributeCondition
 
 
@@ -45,10 +45,22 @@ def subgraph_extract_filter(
     conditions: Annotated[
         list[AttributeCondition],
         Field(
-            min_length=1,
-            description="AND between attribute conditions; OR between categories and numeric ranges within each condition. Use attribute_name for the attribute key.",
+            description="AND between attribute conditions; OR between categories and numeric ranges within each condition. Use attribute_name for the attribute key. May be empty when top_n is given, to rank every node.",
         ),
-    ],
+    ] = [],
+    rank_by: Annotated[
+        Optional[str],
+        Field(
+            description="Numeric node attribute to rank by, highest first (e.g. 'degree_centrality', 'pagerank'). Requires top_n.",
+        ),
+    ] = None,
+    top_n: Annotated[
+        Optional[int],
+        Field(
+            ge=1,
+            description="Keep only the top_n nodes by rank_by among those matching conditions. Ties are broken by node ID. Requires rank_by.",
+        ),
+    ] = None,
     description: Annotated[
         str, Field(description="Purpose of this extracted network.")
     ] = "Filtered subgraph",
@@ -56,14 +68,26 @@ def subgraph_extract_filter(
     """Extract matching nodes server-side without layout or view changes.
 
     Returns created_network_id. Empty matches are rejected. Prefer this over
-    listing thousands of IDs in chat. Source data is copied, derived metrics
-    are excluded; recompute metrics on the extracted network when needed.
+    listing thousands of IDs in chat. Saved analysis attributes make most
+    extractions a filter: a k-core is a range with min=k on 'core_number', the
+    largest component is categories ["0"] on 'connected_component', and the
+    most central nodes are rank_by plus top_n. Source data is copied, derived
+    metrics are excluded; recompute metrics on the extracted network when needed.
     """
-    with get_db_context() as db:
-        matches = get_nodes_by_filter(network_id, conditions, db)
-        return extract_nodes(
-            network_id, [row["id"] for row in matches], db, description
+    if not conditions and top_n is None:
+        raise ValueError(
+            "Give at least one condition, or rank_by with top_n to keep the "
+            "highest-ranked nodes."
         )
+    if (rank_by is None) != (top_n is None):
+        raise ValueError(
+            f"rank_by and top_n go together; got rank_by={rank_by!r}, top_n={top_n!r}."
+        )
+    with get_db_context() as db:
+        matches = [row["id"] for row in get_nodes_by_filter(network_id, conditions, db)]
+        if top_n is not None:
+            matches = top_ranked_node_ids(network_id, matches, rank_by, top_n, db)
+        return extract_nodes(network_id, matches, db, description)
 
 
 @mcp.tool()
