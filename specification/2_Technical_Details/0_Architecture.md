@@ -57,7 +57,8 @@ graph TD
     webBrowser -- "Loads SPA (HTTPS)" --> frontendService
     webBrowser -- "API Calls (HTTPS)" --> apiService
 
-    apiService -- "MCP Tool Calls (SSE)" --> networkXAPI
+    apiService -- "MCP Tool Calls (Streamable HTTP)" --> networkXAPI
+    apiService -- "描画データ・GraphML の import/export (REST)" --> networkXAPI
     apiService -- "データ永続化 (SQL)" --> database
     networkXAPI -- "計算結果の属性を保存 (SQL)" --> database
     apiService -- "LLM呼び出し (HTTPS)" --> llmService
@@ -181,8 +182,14 @@ UI の外観は下図の通り。左に会話、右に可視化キャンバス�
 
 ### 0.4.3. 拡張性
 
-- **ステートレス設計**: APIサービスおよびNetworkXAPIは、セッション情報や計算結果といった状態をサービスインスタンス内に保持しません。すべての状態は外部のデータベースに集約・永続化されるため、各サービスはステートレスなコンポーネントとして動作します。これにより、コンテナーの水平スケールアウトを容易に実現します。
-- **非同期処理**: 時間のかかるネットワーク計算（大規模なレイアウト計算など）は、バックグラウンドで非同期に処理し、完了を**Server-Sent Events (SSE)**でクライアントに通知するアーキテクチャを採用します。
+- **永続的な状態はデータベースに置く**: 会話、ネットワーク、計算結果、スタイルはすべて外部のデータベースに永続化し、サービスインスタンスには残さない。
+- **API サービスは 1 プロセスで動かす**: 次の状態はプロセス内にしかないため、API サービスは水平スケールアウトしない。
+  - SSE の配信（購読者キューと再接続用のバッファ、`llm/events.py`）
+  - パラメータ調整の排他（`asyncio.Lock`）
+  - MCP ツール定義のキャッシュ
+
+  ワーカーを増やすと、ターンを処理するプロセスとブラウザが購読するプロセスが食い違う。複数プロセスにするには、配信と排他をプロセス外（データベースやメッセージブローカー）へ移す必要がある（行ロックとの関係は [1_Backend.md](./1_Backend.md) 1.2.6）。
+- **非同期処理**: LLM の応答とツール実行（重いレイアウト計算を含む）は、リクエストを受理した後にバックグラウンドのターンとして処理し、途中経過と結果を**Server-Sent Events (SSE)**でクライアントに通知する（1_Backend.md 1.2.2）。
 
 ### 0.4.4. セキュリティ
 
