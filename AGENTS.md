@@ -104,15 +104,10 @@ Two backend → frontend contracts, specified in `specification/2_Technical_Deta
 only; pipeline status goes through `emit_progress`. Only a terminal event
 (`message`, `message_complete`, `agent_error`) calls `chatStore.endTurn()`, or a
 resync after a lost stream that finds the reply already stored (ADR 0037).
-Never emit an event named `error`: `EventSource` reserves it for connection
-failures.
 
 **In-band markup** survives into the stored message: `llm/markup.py` lists the
 tags, `frontend/src/utils/parseMessageContent.js` parses them. The thought
-block is written by `engine.py` (native thinking) and by
-`markup.sanitize_model_output`, which converts the `<thought>` tag that
-textual-thinking providers (OpenAI-compatible, LM Studio) still emit; by
-nothing else.
+block is written only by `engine.py` and `markup.sanitize_model_output`.
 
 ## MCP tools
 
