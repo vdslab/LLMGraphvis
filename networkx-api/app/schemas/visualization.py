@@ -2,8 +2,6 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
-from .base import BaseSchema
-
 # --- Config Models ---
 
 CategoricalPaletteName = Literal[
@@ -188,21 +186,3 @@ class NodeLabelConfig(BaseModel):
 
 
 # --- Request Model ---
-
-
-class VisualizationRequest(BaseSchema):
-    layout_name: Optional[str] = None
-    focus_network_id: Optional[int] = None
-
-    node_size_config: Optional[NodeSizeConfig] = None
-    node_color_config: Optional[NodeColorConfig] = None
-
-    edge_width_config: Optional[EdgeWidthConfig] = None
-    edge_color_config: Optional[EdgeColorConfig] = None
-
-    node_label_config: Optional[NodeLabelConfig] = None
-
-    # Keeping these generic for now as they might be complex or legacy
-    context_config: Optional[Dict[str, Any]] = None
-    focus_config: Optional[Dict[str, Any]] = None
-    custom_node_colors: Optional[List[Dict[str, Any]]] = None

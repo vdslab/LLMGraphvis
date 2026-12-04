@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from mcp.server.transport_security import TransportSecuritySettings
 
-from app.api.v1.endpoints import analysis, layout, networks, subgraphs, visualization
+from app.api.v1.endpoints import layout, networks, visualization
 from app.core.logging import get_logger
 from app.mcp_server import mcp
 from app.middleware.logging import LoggingMiddleware
@@ -48,14 +48,11 @@ def create_app():
     def health_check():
         return {"status": "ok"}
 
-    # Literal /nodes/top must precede the /nodes/{node_id} wildcard.
-    app.include_router(analysis.router, prefix="/api/v1/networks", tags=["analysis"])
     app.include_router(networks.router, prefix="/api/v1/networks", tags=["networks"])
     app.include_router(layout.router, prefix="/api/v1/networks", tags=["layout"])
     app.include_router(
         visualization.router, prefix="/api/v1/networks", tags=["visualization"]
     )
-    app.include_router(subgraphs.router, prefix="/api/v1/networks", tags=["subgraphs"])
     return app
 
 
