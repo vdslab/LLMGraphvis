@@ -147,6 +147,13 @@ def calculate_centrality(
             "seed": seed,
         }
         if k is not None:
+            node_count = G.number_of_nodes()
+            if not 1 <= k <= node_count:
+                raise ValueError(
+                    f"k={k} sample sources, but the network has {node_count} "
+                    f"nodes. Use k between 1 and {node_count}, or omit k for "
+                    "exact betweenness."
+                )
             bc_kwargs["k"] = k
         if weight is not None:
             bc_kwargs["weight"] = weight
@@ -217,6 +224,18 @@ def get_top_nodes(
     "pagerank", "clustering") as reported by the analysis tool that computed
     it — not the short internal centrality_type used by `calculate_centrality`.
     """
+    return rank_nodes(network_id, metric, k, order, db)["nodes"]
+
+
+def rank_nodes(
+    network_id: int, metric: str, k: int, order: str, db: Session
+) -> Dict[str, Any]:
+    """`get_top_nodes` with what the list leaves out (ADR 0024).
+
+    Returns:
+        {"nodes": [{"node_id", "score"}], "total": nodes with a numeric value,
+        "omitted": those not listed}.
+    """
     values = load_node_attribute_values(network_id, metric, db)
     if not values:
         raise ValueError(
@@ -241,7 +260,9 @@ def get_top_nodes(
     ]
     sorted_nodes = sorted(numeric_items, key=lambda item: item[1], reverse=reverse)
 
-    # Take top k
     top_nodes = sorted_nodes[:k]
-
-    return [{"node_id": node_id, "score": score} for node_id, score in top_nodes]
+    return {
+        "nodes": [{"node_id": node_id, "score": score} for node_id, score in top_nodes],
+        "total": len(sorted_nodes),
+        "omitted": len(sorted_nodes) - len(top_nodes),
+    }

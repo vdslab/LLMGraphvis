@@ -107,6 +107,7 @@ def get_or_create_attribute(
     data_type: str = "string",
     is_derived: Optional[bool] = None,
     derived_from: Optional[str] = None,
+    commit: bool = True,
 ) -> models.Base:
     """Get an existing attribute or create a new one if it doesn't exist.
 
@@ -122,6 +123,8 @@ def get_or_create_attribute(
             provenance on an existing attribute).
         derived_from: Optional provenance string (e.g. "layout:forceatlas2") to store
             when the attribute is newly created.
+        commit: Commit a newly created row. False only flushes it, for a
+            caller that commits its whole operation once.
 
     Returns:
         The attribute object.
@@ -135,6 +138,9 @@ def get_or_create_attribute(
             kwargs["derived_from"] = derived_from
         attr = model_class(**kwargs)
         db.add(attr)
-        db.commit()
-        db.refresh(attr)
+        if commit:
+            db.commit()
+            db.refresh(attr)
+        else:
+            db.flush()
     return attr

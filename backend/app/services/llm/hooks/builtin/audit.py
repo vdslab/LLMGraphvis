@@ -103,3 +103,5 @@ def audit_turn_summary(ctx: HookContext) -> None:
         logger.info(f"Skills loaded this turn: {', '.join(ts['skills_loaded'])}")
     if ts.get("abort_reason"):
         logger.warning(f"Turn abort reason: {ts['abort_reason']}")
+    if ctx.error:
+        logger.warning(f"Turn failed (chat={ctx.chat_id}): {ctx.error}")

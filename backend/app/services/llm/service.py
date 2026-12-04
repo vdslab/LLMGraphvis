@@ -39,6 +39,21 @@ def _error_reply(e: BaseException) -> str:
     return markup.error_block(title, summary or type(e).__name__, str(e))
 
 
+INTERNAL_ERROR_SUMMARY = (
+    "Something went wrong while finishing this reply. Please try again."
+)
+
+
+def internal_error_reply(e: BaseException) -> str:
+    """The stored reply for a failure around the agent, such as storing its reply.
+
+    The same error card as `_error_reply`, naming only the exception type: the
+    message of such an error (a database error's SQL and parameters, say)
+    describes the server, not the request, so it stays in the log.
+    """
+    return markup.error_block(type(e).__name__, INTERNAL_ERROR_SUMMARY)
+
+
 async def process_chat(
     chat_id: int,
     user_message: str,

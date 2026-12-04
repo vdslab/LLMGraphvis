@@ -13,6 +13,8 @@ from app.services.llm.providers.google_genai import (
 )
 from app.services.llm.providers.types import (
     FunctionCallData,
+    LLMTextPart,
+    LLMThinkingPart,
     StreamChunk,
     ToolDefinition,
     UsageData,
@@ -59,7 +61,7 @@ async def test_consume_stream_text_only(mock_agent, mock_queue):
     """Test consuming a stream that only contains text."""
     stream = _async_iter([StreamChunk(text="Hello"), StreamChunk(text=" World")])
 
-    text, thought, tool_calls, usage = await mock_agent._consume_stream(
+    text, thought, tool_calls, usage, _ = await mock_agent._consume_stream(
         stream, mock_queue
     )
 
@@ -81,7 +83,7 @@ async def test_consume_stream_with_tool_call(mock_agent, mock_queue):
         ]
     )
 
-    text, thought, tool_calls, usage = await mock_agent._consume_stream(
+    text, thought, tool_calls, usage, _ = await mock_agent._consume_stream(
         stream, mock_queue
     )
 
@@ -102,7 +104,7 @@ async def test_consume_stream_accumulates_usage(mock_agent, mock_queue):
         ]
     )
 
-    _, _, _, usage = await mock_agent._consume_stream(stream, mock_queue)
+    _, _, _, usage, _ = await mock_agent._consume_stream(stream, mock_queue)
 
     assert usage.input_tokens == 11
     assert usage.output_tokens == 7
@@ -786,3 +788,113 @@ async def test_error_envelope_is_a_failure_not_a_completed_tool(mock_agent):
     assert result == {"error": "Unknown attribute"}
     assert status == "failed"
     assert reason == "Unknown attribute"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("native", [True, False])
+async def test_reasoning_reaches_history_in_the_providers_own_form(
+    mock_agent, mock_queue, native
+):
+    """Native thinking is replayed as blocks, never as an in-band thought text."""
+    mock_agent.provider.supports_native_thinking = native
+    mock_agent.tools.run = AsyncMock(
+        return_value=({"content": "ok"}, "completed", None)
+    )
+    thinking = [LLMThinkingPart(thinking="Plan it.", signature="sig==")]
+    history = []
+    turn_state = new_turn_state(10)
+    turn_state["network_id"] = 1
+
+    await mock_agent._execute_tools_and_update_history(
+        [FunctionCallData(name="test_tool", args={}, call_id="call_1")],
+        "Calling tool.",
+        "Plan it.",
+        history,
+        mock_queue,
+        chat_id=1,
+        turn_state=turn_state,
+        session=None,
+        thinking_parts=thinking if native else None,
+    )
+
+    parts = history[0].parts
+    texts = [part.text for part in parts if isinstance(part, LLMTextPart)]
+    if native:
+        assert parts[0] == thinking[0]
+        assert texts == ["Calling tool."]
+    else:
+        assert not any(isinstance(part, LLMThinkingPart) for part in parts)
+        assert texts == [":::thought\nPlan it.\n:::\n\nCalling tool."]
+
+
+@pytest.mark.asyncio
+async def test_consume_stream_collects_thinking_parts(mock_agent, mock_queue):
+    part = LLMThinkingPart(thinking="Plan", signature="sig")
+    stream = _async_iter([StreamChunk(thought="Plan"), StreamChunk(thinking_part=part)])
+
+    _, thought, _, _, parts = await mock_agent._consume_stream(stream, mock_queue)
+
+    assert thought == "Plan"
+    assert parts == [part]
+
+
+@pytest.mark.asyncio
+async def test_call_with_unparsable_arguments_is_reported_not_run(
+    mock_agent, mock_queue
+):
+    """The parse error is the tool result; the tool and PRE_TOOL never run."""
+    mock_agent.tools.run = AsyncMock()
+    history = []
+    turn_state = new_turn_state(10)
+    turn_state["network_id"] = 1
+    call = FunctionCallData(
+        name="test_tool",
+        args={},
+        call_id="call_1",
+        args_error="the arguments were not valid JSON: Expecting value at char 5",
+    )
+
+    from app.services.llm import hooks as llm_hooks
+
+    with patch.object(
+        llm_hooks.registry, "run_pre_tool", new_callable=AsyncMock
+    ) as pre_tool:
+        step_log = await mock_agent._execute_tools_and_update_history(
+            [call], "", "", history, mock_queue, 1, turn_state, None
+        )
+
+    mock_agent.tools.run.assert_not_called()
+    pre_tool.assert_not_called()
+    record = step_log["tool_calls"][0]
+    assert record["status"] == "failed"
+    assert "not valid JSON" in record["result"]["error"]
+    assert "not valid JSON" in history[1].parts[0].response["error"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("turn_end_raises", [False, True])
+async def test_turn_end_runs_for_a_failed_turn(mock_agent, mock_queue, turn_end_raises):
+    """TURN_END is told the turn failed; its own failure never masks the error."""
+    from app.services.llm import hooks as llm_hooks
+
+    seen = []
+
+    async def turn_end(ctx):
+        seen.append(ctx.error)
+        if turn_end_raises:
+            raise RuntimeError("hook dispatch broke")
+
+    mock_agent._get_all_tools = AsyncMock(side_effect=ConnectionError("mcp down"))
+    with (
+        patch.object(
+            llm_hooks.registry,
+            "run_turn_start",
+            new_callable=AsyncMock,
+            return_value=[],
+        ),
+        patch.object(llm_hooks.registry, "run_turn_end", side_effect=turn_end),
+        pytest.raises(ConnectionError, match="mcp down"),
+    ):
+        await mock_agent.process_turn([], mock_queue, chat_id=1, network_id=1)
+
+    assert seen == ["ConnectionError: mcp down"]

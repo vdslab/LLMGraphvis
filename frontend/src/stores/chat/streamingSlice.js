@@ -5,14 +5,17 @@
  * message changed in place would not re-render.
  */
 
-// The message chunks are streamed into: the one this turn created, or, after a
-// lost id, the last assistant message still marked as streaming.
-const streamingIndex = (state) => {
-  if (state.streamingMessageId != null) {
-    const index = state.messages.findIndex((m) => m.id === state.streamingMessageId);
-    if (index !== -1) return index;
-  }
-  return state.messages.findLastIndex((m) => m.isStreaming && m.role === 'assistant');
+// The message chunks are streamed into: the one this turn created.
+const streamingIndex = (state) => (state.streamingMessageId == null
+  ? -1
+  : state.messages.findIndex((m) => m.id === state.streamingMessageId));
+
+// The message a finished reply replaces: the one streaming now, or the one an
+// agent_error cut off, whose stored version arrives after the error.
+const replyIndex = (state) => {
+  const index = streamingIndex(state);
+  if (index !== -1 || state.interruptedMessageId == null) return index;
+  return state.messages.findIndex((m) => m.id === state.interruptedMessageId);
 };
 
 const replaceAt = (messages, index, message) => messages.map(
@@ -25,6 +28,8 @@ export const createStreamingSlice = (set, get) => ({
   // Tool results that finished before the assistant message they belong to
   // existed; adopted by appendMessageChunk when it creates that message.
   pendingToolExecutions: [],
+  // Set by endTurn (turnSlice) when a reply was still streaming.
+  interruptedMessageId: null,
 
   /** A whole message (`message` SSE event). Terminal for its turn. */
   addMessage: (message) => {
@@ -32,9 +37,12 @@ export const createStreamingSlice = (set, get) => ({
       if (state.messages.some((m) => m.id === message.id)) return {};
 
       // The finished version of a message that was streaming replaces it.
-      const index = message.role === 'assistant' ? streamingIndex(state) : -1;
+      const index = message.role === 'assistant' ? replyIndex(state) : -1;
       if (index !== -1) {
-        return { messages: replaceAt(state.messages, index, { ...message, isStreaming: false }) };
+        return {
+          messages: replaceAt(state.messages, index, { ...message, isStreaming: false }),
+          interruptedMessageId: null,
+        };
       }
       return { messages: [...state.messages, message] };
     });
@@ -94,13 +102,13 @@ export const createStreamingSlice = (set, get) => ({
   /** The stored reply (`message_complete` SSE event). Terminal for its turn. */
   finalizeStreamingMessage: (realId, content = null, toolExecutions = null) => {
     set((state) => {
-      const index = streamingIndex(state);
+      const index = replyIndex(state);
       if (index !== -1) {
         const message = { ...state.messages[index], isStreaming: false };
         if (realId) message.id = realId;
         if (content) message.content = content;
         if (toolExecutions) message.tool_executions = toolExecutions;
-        return { messages: replaceAt(state.messages, index, message) };
+        return { messages: replaceAt(state.messages, index, message), interruptedMessageId: null };
       }
       if (realId && content && !state.messages.some((m) => m.id === realId)) {
         // Nothing streamed (e.g. the model failed before its first chunk):

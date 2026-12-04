@@ -71,3 +71,17 @@ def test_calculate_layout_circular(db):
         .first()
     )
     assert attr is not None
+
+
+def test_cache_hit_still_becomes_the_drawn_layout(db):
+    """spring -> circular -> spring (cached) once drew circular."""
+    setup_simple_graph(db)
+
+    calculate_layout(1, "spring", db)
+    calculate_layout(1, "circular", db)
+    result = calculate_layout(1, "spring", db)
+
+    assert result["cached"] is True
+    network = db.query(models.Network).filter_by(id=1).one()
+    db.refresh(network)
+    assert network.last_layout_name == "spring"

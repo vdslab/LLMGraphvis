@@ -148,10 +148,33 @@ class ToolExecutor:
         session: Any,
         queue: Any,
         turn_state: Dict[str, Any],
+        args_error: Optional[str] = None,
     ) -> ToolOutcome:
-        """Run PRE_TOOL hooks, then the tool, emitting SSE events around it."""
+        """Run PRE_TOOL hooks, then the tool, emitting SSE events around it.
+
+        A call whose arguments could not be parsed (`args_error`) is never run
+        and reaches no PRE_TOOL hook: its error becomes the tool result, so the
+        model resends the call instead of it running with empty arguments.
+        """
         started_at = _now()
         await emitters.emit_tool_event(queue, name, "started", args)
+
+        if args_error:
+            reason = (
+                f"The tool was not run: {args_error}. Call it again with its "
+                "arguments as a single JSON object."
+            )
+            logger.info("Tool '%s' not run: %s", name, args_error)
+            await emitters.emit_tool_event(queue, name, "failed", reason)
+            return ToolOutcome(
+                name,
+                {"error": reason},
+                "failed",
+                reason,
+                started_at,
+                _now(),
+                {"action": "deny", "hook_name": None, "reason": reason},
+            )
 
         decision = await self.dispatch_hooks(
             hooks.HookEvent.PRE_TOOL,

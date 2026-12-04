@@ -102,12 +102,12 @@ Two backend → frontend contracts, specified in `specification/2_Technical_Deta
 **SSE events**: emitted from `llm/emitters.py`, consumed in
 `frontend/src/hooks/useChatConnection.js`. `thinking_stream` is *model reasoning*
 only; pipeline status goes through `emit_progress`. Only a terminal event
-(`message`, `message_complete`, `error`) calls `chatStore.endTurn()`, or a
+(`message`, `message_complete`, `agent_error`) calls `chatStore.endTurn()`, or a
 resync after a lost stream that finds the reply already stored (ADR 0037).
 
 **In-band markup** survives into the stored message: `llm/markup.py` lists the
-tags, `frontend/src/utils/parseMessageContent.js` parses them. `<thought>` is
-written by `engine.py` and by nothing else.
+tags, `frontend/src/utils/parseMessageContent.js` parses them. The thought
+block is written only by `engine.py` and `markup.sanitize_model_output`.
 
 ## MCP tools
 

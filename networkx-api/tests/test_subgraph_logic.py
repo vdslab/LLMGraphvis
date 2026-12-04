@@ -256,3 +256,46 @@ def test_subgraph_cutout_view(db: Session):
         .first()
     )
     assert val_x0.float_value == 1.0
+
+
+def test_cutout_view_keeps_attributes_its_inherited_styles_read(db: Session):
+    """A cutout of a community-coloured network once failed to draw.
+
+    The child inherited `last_node_color_config` naming `louvain_community`
+    but not the derived attribute itself: "Missing required attributes".
+    """
+    from test_community import setup_clique_network
+
+    from app.logic import visualizer
+    from app.logic.community import calculate_community
+    from app.logic.layout import calculate_layout
+
+    setup_clique_network(db)
+    community = calculate_community(1, "louvain", db, seed=1)
+    calculate_layout(1, "circular", db)
+    parent = visualizer.generate_visualization_data(
+        1,
+        db,
+        layout_name=None,
+        node_color_config={"attribute": community, "scale_type": "CATEGORICAL"},
+    )
+    parent_colors = {n["id"]: n["color"] for n in parent["nodes"]}
+
+    child = subgraph.create_subgraph_from_nodes(
+        1, ["n0", "n1", "n2"], db, suffix="Cutout", preserve_layout=True
+    )["new_network_id"]
+
+    # The parent's colour map named both communities; the child has one.
+    drawn = visualizer.generate_visualization_data(child, db, layout_name=None)
+    assert drawn["legend"]["node_color"]["attribute"] == community
+    assert {n["id"]: n["color"] for n in drawn["nodes"]} == {
+        k: parent_colors[k] for k in ("n0", "n1", "n2")
+    }
+    copied = (
+        db.query(models.NodeAttribute)
+        .filter_by(network_id=child, attribute_name=community)
+        .one()
+    )
+    # Provenance travels with the values; the cache stamp does not.
+    assert copied.is_derived and copied.derived_from == "community:louvain"
+    assert copied.graph_state_hash is None

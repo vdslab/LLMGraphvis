@@ -6,6 +6,7 @@ from .types import (
     LLMMessage,
     LLMPart,
     LLMTextPart,
+    LLMThinkingPart,
     StreamChunk,
     ToolDefinition,
 )
@@ -17,6 +18,7 @@ __all__ = [
     "LLMMessage",
     "LLMPart",
     "LLMTextPart",
+    "LLMThinkingPart",
     "LLMProvider",
     "StreamChunk",
     "ToolDefinition",

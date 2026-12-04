@@ -46,13 +46,16 @@ export const createSendingSlice = (set, get) => ({
     const message = get().messages.find((m) => m.localId === localId);
     if (!message) return;
 
+    const chatId = get().chatId;
     get().beginTurn();
     get().setMessageStatus(localId, 'sending');
 
     try {
       const response = message.inputResponse
-        ? await processMessage(get().chatId, message.content, message.inputResponse)
-        : await processMessage(get().chatId, message.content);
+        ? await processMessage(chatId, message.content, message.inputResponse)
+        : await processMessage(chatId, message.content);
+      // The user opened another chat meanwhile: its turn is not this one.
+      if (get().chatId !== chatId) return true;
       if (response?.data?.status === 'already_accepted') {
         await get().fetchMessages();
         get().endTurn();
@@ -62,6 +65,7 @@ export const createSendingSlice = (set, get) => ({
       get().setMessageStatus(localId, 'sent');
       return true;
     } catch (error) {
+      if (get().chatId !== chatId) return false;
       const freeTextAnswer = message.inputResponse?.input_request_id
         && !message.inputResponse.input_values;
       if (freeTextAnswer && error?.response?.status === 409) {

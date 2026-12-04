@@ -39,12 +39,18 @@
 | [0030](./0030-attribute-role-and-measurement.md) | 属性に役割と尺度を持たせ、エンコーディングをそこから選ぶ | 採用 |
 | [0031](./0031-generated-schema-diagram.md) | 列レベルの ER 図はモデルから生成し、仕様書には意図の図だけを描く | 採用 |
 | [0032](./0032-agent-turn-trace.md) | エージェントのターンを構造化トレースとして記録する | 採用 |
+| [0033](./0033-forceatlas2-iteration-budget.md) | ForceAtlas2 の反復回数を計算量の予算で決める | 採用（一部を 0047 で改定） |
+| [0034](./0034-large-network-reduction.md) | 大規模ネットワークでは削減を提案し、選ぶのはユーザーにする | 採用 |
+| [0035](./0035-upload-over-rest.md) | アップロードは REST、会話は MCP | 採用 |
 | [0036](./0036-derived-attribute-descriptions.md) | 計算した属性に、値の読み方を説明文として保存する | 採用 |
 | [0037](./0037-chat-rendering-and-stream-resync.md) | 返答の表示を整え、取りこぼしたターンを保存値から回復する | 採用 |
 | [0038](./0038-no-row-lock-across-await.md) | 行ロックは await をまたがず、イベントループ上で待たない | 採用 |
+| [0039](./0039-explicit-answers-and-held-messages.md) | 質問への回答は明示し、質問の前に書かれたメッセージは保留する | 採用 |
+| [0040](./0040-edge-backbone.md) | 密なネットワークはエッジのバックボーンを抽出して描く | 採用 |
 | [0041](./0041-pack-components.md) | 複数の連結成分からなるグラフは、成分ごとに配置して詰める | 採用 |
 | [0042](./0042-visualization-describe.md) | 描画の状態を、画像を見ずに数値で説明するツール | 採用 |
 | [0043](./0043-model-generations-and-pricing.md) | モデルの世代差はアダプターで吸収し、単価は期間と入力長で引く | 採用 |
+| [0044](./0044-maintenance-and-regression-checks.md) | 依存更新を再現し、実環境と画面の回帰を検証する | 採用 |
 | [0045](./0045-drawing-over-rest.md) | 描画データは REST で運び、MCP の結果は受領結果だけにする | 採用 |
 | [0046](./0046-scenario-evaluation-and-target-feedback.md) | 可視化の到達条件とチャット先AIの改善意見を分けて記録する | 採用 |
 | [0047](./0047-initial-layout-where-forceatlas2-does-not-settle.md) | ForceAtlas2 が収束しない規模では、初期レイアウトを spring にする | 採用 |

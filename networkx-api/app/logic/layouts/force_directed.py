@@ -46,9 +46,9 @@ _SPRING_PART_ITERATION_BUDGET = 500_000_000
 # backbone (ADR 0040) 50 iterations scored 3.0, 100 scored 3.9, 500 4.2: a
 # converged run stretches its long strands and crushes the dense middle. On
 # a dense part (concert, mean degree 15) the full run was better.
-_SPRING_SHORT_ITERATIONS = 50
+SPRING_SHORT_ITERATIONS = 50
 # networkx's method='auto' switches from 'force' to 'energy' at this size.
-_SPRING_ENERGY_FROM = 500
+SPRING_ENERGY_FROM = 500
 # On trees, long spring runs fold the branches onto each other: on five
 # trees of 120-500 nodes, 1000 iterations left 65-93% of nodes overlapping and
 # 50 iterations 7-77%, always better. networkx's own default is 50.
@@ -95,7 +95,7 @@ def tune_spring(G, profile):
             "largest, so the parts stay apart and each reads as a group."
         )
         cap = max(
-            _SPRING_SHORT_ITERATIONS,
+            SPRING_SHORT_ITERATIONS,
             _SPRING_PART_ITERATION_BUDGET // max(sized_by * sized_by, 1),
         )
         if params["iterations"] > cap:
@@ -104,12 +104,12 @@ def tune_spring(G, profile):
                 f"`iterations` {cap}, fewer than usual: the largest part has "
                 f"{sized_by} nodes and each iteration compares every pair of them."
             )
-        if sized_by >= _SPRING_ENERGY_FROM and params["iterations"] > (
-            _SPRING_SHORT_ITERATIONS
+        if sized_by >= SPRING_ENERGY_FROM and params["iterations"] > (
+            SPRING_SHORT_ITERATIONS
         ):
             notes.append(
-                f"`iterations` is an upper bound for parts of {_SPRING_ENERGY_FROM}+ "
-                f"nodes: such a part keeps its state after {_SPRING_SHORT_ITERATIONS} "
+                f"`iterations` is an upper bound for parts of {SPRING_ENERGY_FROM}+ "
+                f"nodes: such a part keeps its state after {SPRING_SHORT_ITERATIONS} "
                 "iterations when that measures more readable than the full run."
             )
     return params, notes
@@ -264,7 +264,7 @@ def _spring_part(H, params, total):
 
     `k` is meant for the whole graph, whose layout spans the same unit square
     as each part's, so it is scaled up by sqrt(total / part size). A part solved
-    by the energy method runs `_SPRING_SHORT_ITERATIONS` first, continues to
+    by the energy method runs `SPRING_SHORT_ITERATIONS` first, continues to
     `iterations`, and keeps whichever state `layout_quality` scores better.
     """
     m = H.number_of_nodes()
@@ -272,17 +272,17 @@ def _spring_part(H, params, total):
     if params.get("k") is not None:
         params["k"] = params["k"] * math.sqrt(total / m)
     method = params.get("method") or "auto"
-    energy = method == "energy" or (method == "auto" and m >= _SPRING_ENERGY_FROM)
-    iterations = params.get("iterations", _SPRING_SHORT_ITERATIONS)
-    if not energy or iterations <= _SPRING_SHORT_ITERATIONS:
+    energy = method == "energy" or (method == "auto" and m >= SPRING_ENERGY_FROM)
+    iterations = params.get("iterations", SPRING_SHORT_ITERATIONS)
+    if not energy or iterations <= SPRING_SHORT_ITERATIONS:
         return nx.spring_layout(H, **params)
 
     # Unscaled, so the continued run starts exactly where the short one stopped.
     params.update(method="energy", scale=None, center=None)
-    short = nx.spring_layout(H, **{**params, "iterations": _SPRING_SHORT_ITERATIONS})
+    short = nx.spring_layout(H, **{**params, "iterations": SPRING_SHORT_ITERATIONS})
     full = nx.spring_layout(
         H,
-        **{**params, "iterations": iterations - _SPRING_SHORT_ITERATIONS, "pos": short},
+        **{**params, "iterations": iterations - SPRING_SHORT_ITERATIONS, "pos": short},
     )
     size = calculate_smart_node_size(total)["default"]
     return min((short, full), key=lambda pos: evaluate(pos, H.edges(), size).score)

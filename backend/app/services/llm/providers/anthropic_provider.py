@@ -1,11 +1,15 @@
-import json
 import os
 from typing import Any, AsyncIterator, List, Optional
 
 from app.core.logging import get_logger
 
 from ..observations import serialize_observation
-from .base import LLMProvider
+from .base import (
+    LLMProvider,
+    new_tool_call_id,
+    parse_tool_arguments,
+    resolve_call_ids,
+)
 from .defaults import DEFAULT_CLAUDE_MODEL
 from .types import (
     FunctionCallData,
@@ -13,6 +17,7 @@ from .types import (
     LLMFunctionResponsePart,
     LLMMessage,
     LLMTextPart,
+    LLMThinkingPart,
     StreamChunk,
     ToolDefinition,
     UsageData,
@@ -100,21 +105,26 @@ class AnthropicProvider(LLMProvider):
 
         Role mapping:
           "user"  -> "user" with text content blocks
-          "model" -> "assistant" with text and/or tool_use blocks
+          "model" -> "assistant" with thinking, text and/or tool_use blocks
           "tool"  -> merged into the preceding "user" turn as tool_result blocks
         """
         messages = []
+        call_ids = resolve_call_ids(history, prefix="toolu")
         for msg in history:
             if msg.role == "model":
                 content = []
                 for part in msg.parts:
-                    if isinstance(part, LLMTextPart) and part.text:
+                    if isinstance(part, LLMThinkingPart):
+                        block = self._thinking_block(part)
+                        if block:
+                            content.append(block)
+                    elif isinstance(part, LLMTextPart) and part.text:
                         content.append({"type": "text", "text": part.text})
                     elif isinstance(part, LLMFunctionCallPart):
                         content.append(
                             {
                                 "type": "tool_use",
-                                "id": part.call_id or f"call_{part.name}",
+                                "id": call_ids[id(part)],
                                 "name": part.name,
                                 "input": part.args,
                             }
@@ -130,7 +140,7 @@ class AnthropicProvider(LLMProvider):
                         content.append(
                             {
                                 "type": "tool_result",
-                                "tool_use_id": part.call_id or f"call_{part.name}",
+                                "tool_use_id": call_ids[id(part)],
                                 "content": resp,
                             }
                         )
@@ -158,6 +168,23 @@ class AnthropicProvider(LLMProvider):
                     else:
                         messages.append({"role": "user", "content": content})
         return messages
+
+    @staticmethod
+    def _thinking_block(part: LLMThinkingPart) -> Optional[dict]:
+        """The thinking block as the API returned it; None if it cannot be replayed.
+
+        A thinking block without its signature is rejected, so one that never
+        received a signature is dropped rather than sent.
+        """
+        if part.redacted_data:
+            return {"type": "redacted_thinking", "data": part.redacted_data}
+        if part.signature:
+            return {
+                "type": "thinking",
+                "thinking": part.thinking,
+                "signature": part.signature,
+            }
+        return None
 
     def _to_anthropic_tools(self, tools: List[ToolDefinition]) -> List[dict]:
         return [
@@ -202,6 +229,9 @@ class AnthropicProvider(LLMProvider):
 
         # Accumulate partial tool-call inputs, keyed by content block index
         pending_tools: dict = {}
+        # Thinking blocks are replayed verbatim with their signature, so their
+        # text and signature deltas are accumulated per block too.
+        pending_thinking: dict = {}
 
         # Usage accounting: input/cached tokens arrive once at message_start;
         # output_tokens arrives on message_delta as a running total for this stream,
@@ -229,9 +259,18 @@ class AnthropicProvider(LLMProvider):
 
                 if etype == "content_block_start":
                     cb = event.content_block
-                    if cb.type == "tool_use":
+                    if cb.type == "thinking":
+                        pending_thinking[event.index] = LLMThinkingPart(
+                            thinking=getattr(cb, "thinking", "") or "",
+                            signature=getattr(cb, "signature", None) or None,
+                        )
+                    elif cb.type == "redacted_thinking":
+                        pending_thinking[event.index] = LLMThinkingPart(
+                            redacted_data=getattr(cb, "data", None)
+                        )
+                    elif cb.type == "tool_use":
                         pending_tools[event.index] = {
-                            "id": cb.id,
+                            "id": getattr(cb, "id", None) or new_tool_call_id("toolu"),
                             "name": cb.name,
                             "input_str": "",
                         }
@@ -239,7 +278,14 @@ class AnthropicProvider(LLMProvider):
                 elif etype == "content_block_delta":
                     delta = event.delta
                     if delta.type == "thinking_delta":
+                        if event.index in pending_thinking:
+                            pending_thinking[event.index].thinking += delta.thinking
                         yield StreamChunk(thought=delta.thinking)
+                    elif delta.type == "signature_delta":
+                        if event.index in pending_thinking:
+                            pending_thinking[event.index].signature = (
+                                pending_thinking[event.index].signature or ""
+                            ) + delta.signature
                     elif delta.type == "text_delta":
                         yield StreamChunk(text=delta.text)
                     elif delta.type == "input_json_delta":
@@ -249,18 +295,24 @@ class AnthropicProvider(LLMProvider):
 
                 elif etype == "content_block_stop":
                     idx = event.index
-                    if idx in pending_tools:
+                    if idx in pending_thinking:
+                        yield StreamChunk(thinking_part=pending_thinking.pop(idx))
+                    elif idx in pending_tools:
                         tc = pending_tools.pop(idx)
-                        try:
-                            args = (
-                                json.loads(tc["input_str"]) if tc["input_str"] else {}
+                        args, args_error = parse_tool_arguments(tc["input_str"])
+                        if args_error:
+                            logger.warning(
+                                "Claude returned invalid tool arguments for %s: %s",
+                                tc["name"],
+                                args_error,
                             )
-                        except json.JSONDecodeError:
-                            args = {}
                         yield StreamChunk(
                             function_calls=[
                                 FunctionCallData(
-                                    name=tc["name"], args=args, call_id=tc["id"]
+                                    name=tc["name"],
+                                    args=args,
+                                    call_id=tc["id"],
+                                    args_error=args_error,
                                 )
                             ]
                         )

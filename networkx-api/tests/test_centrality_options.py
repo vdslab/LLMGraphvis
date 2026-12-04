@@ -65,6 +65,13 @@ def test_betweenness_and_closeness_options_match_networkx(db, graph):
     ) == nx.closeness_centrality(G, wf_improved=False)
 
 
+def test_betweenness_sample_larger_than_the_network_is_explained(db, graph):
+    """networkx only said "Sample larger than population"."""
+    with pytest.raises(ValueError, match="has 3 nodes"):
+        calculate_centrality(graph, "betweenness", db, k=4)
+    assert db.query(models.NodeAttribute).count() == 0
+
+
 def test_incoming_and_outgoing_degree_are_distinct(db, graph):
     assert calculate_centrality(graph, "in_degree", db, normalized=False) == {
         "a": 0,

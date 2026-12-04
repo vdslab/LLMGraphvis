@@ -5,7 +5,7 @@
 - NetworkXライブラリに関する知識
 - FastAPIに関する開発経験
 
-NetworkXAPIは、ネットワークに関する計算処理と、その結果の永続化に特化した**MCP (Model Context Protocol) サーバー**です。FastAPI上で動作し、SSE (Server-Sent Events) を通じてツールを公開します。
+NetworkXAPIは、ネットワークに関する計算処理と、その結果の永続化に特化した**MCP (Model Context Protocol) サーバー**です。FastAPI上で動作し、Streamable HTTP を通じてツールを公開します。
 
 ## 3.1. 役割
 
@@ -22,7 +22,7 @@ NetworkXAPIは、ネットワークに関する計算処理と、その結果の
 これらはNetworkXAPIサーバー自体には実装されていませんが、MCPクライアント(Backend)がアダプターとして提供し、LLMが利用可能なツールです。
 
 #### `read_resource(uri: str)`
-- **説明**: MCPサーバー上のリソース（データ）を直接読み込みます。LLMは計算や可視化を行う前に、このツールを使ってデータの存在や内容（例：属性リスト）を確認することが義務付けられています。
+- **説明**: MCPサーバー上のリソース（データ）を直接読み込みます。現在のネットワークの属性一覧などは毎ターンの文脈に注入される（[1_Backend.md](./1_Backend.md) 1.3.1）ため、確認のためだけに呼ぶ必要はない。注入されない内容を読むときに使う。
 - **引数**:
   - `uri`: リソースURI (例: `network://1/attributes/nodes`)
 
@@ -129,6 +129,7 @@ nx の `nodes` / `subset_key` に解決する）。
 |:---|:---|:---|
 | `network_initialize` | パース・レイアウト・描画の3責務が結合し、レイアウトが ForceAtlas2 固定 | `network_import_graphml` → 任意の `layout_*` → `visualization_generate` |
 | `visualization_apply_layout` | `visualization_generate` と実装が完全に同一 | `visualization_generate` |
+| `analysis_detect_communities` | アルゴリズムを引数で切り替える汎用ツール。アルゴリズムごとのツールに分けた | `analysis_louvain_communities` などアルゴリズム別のツール |
 
 ## 3.3. MCP リソース (Resources)
 
@@ -357,7 +358,7 @@ networkx ではなくアプリが消費するので、`@register` の `app_param
 
 **根拠**: REST 側は backend からの直接操作（ユーザーの操作と描画データの取得）とデバッグに必要であり、MCP 側はエージェントに必要である。ロジックを重複させると、片方だけが修正された状態が生まれ、「チャットでは正しいのに直接叩くと違う」という再現困難な差異になる。
 
-アップロード時の初期化は REST の入口だけを使う（`POST …/import`、`POST …/layout`、`GET …/visualization`）。`POST …/import` は GraphML を JSON に包まずに XML の本文として受け取り、上限は受付と同じ 50MB である。`GET …/visualization` は `visualization_generate` と同じ `build_visualization(with_quality=True)` を返す（[ADR 0035](../4_Decisions/0035-upload-over-rest.md)）。
+アップロード時の初期化は REST の入口だけを使う（`POST …/import`、`POST …/layout/initial`、`GET …/visualization`）。`POST …/import` は GraphML を JSON に包まずに XML の本文として受け取り、上限は受付と同じ 50MB である。`GET …/visualization` は `visualization_generate` と同じ `build_visualization(with_quality=True)` を返す（[ADR 0035](../4_Decisions/0035-upload-over-rest.md)）。
 
 描画データの全体（ノードとエッジの行）を運ぶ入口は、この `GET …/visualization` だけである。描画系の MCP ツールは、スタイルを保存したうえで受領結果（`visualization_builder.drawing_receipt`）を返す。受領結果は描画データから行を除き、件数を足したものである。保存されない項目（一回限りの `viewport`、`encoding_note` など）を描画データに足すときは、受領結果を作る前に足す。後から足した項目は backend に届かない。`quality=false` を付けると品質指標の計算を省く。受領結果がすでに持っているためである（[ADR 0045](../4_Decisions/0045-drawing-over-rest.md)）。
 

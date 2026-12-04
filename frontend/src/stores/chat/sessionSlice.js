@@ -23,12 +23,14 @@ export const createSessionSlice = (set, get) => {
   // Upload and sample load share one import pipeline: the POST is answered 202
   // and SSE completes the turn, so only a rejected request ends it here.
   const startImport = async (request, failureLabel) => {
+    const chatId = get().chatId;
     get().beginTurn();
     try {
       await request();
     } catch (error) {
       console.error(failureLabel, error);
-      get().endTurn();
+      // A turn in the chat opened since then is not this one to end.
+      if (get().chatId === chatId) get().endTurn();
       throw error;
     }
   };
@@ -40,7 +42,17 @@ export const createSessionSlice = (set, get) => {
     chatProvider: null,
     chatModel: null,
 
-    setChatId: (id) => set({ chatId: id }),
+    /**
+     * Open another chat. The turn running in the previous one, its streaming
+     * state and its transcript stay behind: its stream is closed, so no
+     * terminal event will end the turn here, and a message queued there was
+     * written for that chat and must not be sent to this one.
+     */
+    setChatId: (id) => {
+      if (get().chatId === id) return;
+      get().abandonTurn();
+      set({ chatId: id, chatName: null, chatProvider: null, chatModel: null, messages: [] });
+    },
     // Name assigned by the backend (chat_renamed SSE event).
     setChatName: (name) => set({ chatName: name }),
 
@@ -69,7 +81,8 @@ export const createSessionSlice = (set, get) => {
 
     createChat: async (name) => {
       const res = await createChat(name);
-      set({ chatId: res.data.id, chatName: res.data.name ?? null, messages: [] });
+      get().setChatId(res.data.id);
+      set({ chatName: res.data.name ?? null });
       useNetworkStore.getState().setNetworkId(res.data.network_id);
       return res.data;
     },
@@ -117,17 +130,24 @@ export const createSessionSlice = (set, get) => {
     resyncMessages: async () => {
       const id = get().chatId;
       if (!id) return;
+      const turnSeq = get().turnSeq;
 
       const res = await getChatMessages(id);
       if (get().chatId !== id) return;
+      // A turn ended or began while the request was out (a terminal event,
+      // then a queued message dispatched): this snapshot predates it.
+      if (get().turnSeq !== turnSeq) return;
 
       const stored = res.data || [];
-      const turnFinished = stored.length > 0 && stored.at(-1).role !== 'user';
+      // A message still being posted is not stored yet, so the stored list
+      // cannot say whether its turn has finished.
+      const posting = get().messages.some((m) => m.status === 'sending');
+      const turnFinished = !posting && stored.length > 0 && stored.at(-1).role !== 'user';
       if (get().isLoading && !turnFinished) return;
 
       // Messages the backend has not seen yet stay on screen.
-      const unsent = get().messages.filter(isUnsent);
-      set({ messages: [...stored, ...unsent] });
+      const local = get().messages.filter((m) => isUnsent(m) || m.status === 'sending');
+      set({ messages: [...stored, ...local] });
       if (get().isLoading) get().endTurn();
       get().refreshUsage();
     },

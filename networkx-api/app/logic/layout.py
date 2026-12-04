@@ -216,11 +216,14 @@ def calculate_layout(
     db: Session,
     overrides: dict = None,
     force: bool = False,
+    commit: bool = True,
 ) -> dict:
     """Compute one layout and store its coordinates as node attributes.
 
     Returns a summary of what was actually done — which weight was used, whether
     the cache answered — for the tool layer to report back to the model.
+    With `commit=False` the result is only flushed, so a caller building
+    something larger (a new subgraph) can commit it as one transaction.
     """
     spec = get_spec(layout_name)  # resolves aliases; raises on an unknown name
     layout_name = spec.name
@@ -353,6 +356,10 @@ def calculate_layout(
                 f"Layout cache HIT for network {network_id}, layout='{layout_name}' "
                 f"(graph_state_hash={current_hash[:12]}...). Skipping recomputation."
             )
+            # A cache hit is still the layout just chosen: the next drawing
+            # must read these coordinates, not the previous layout's.
+            _record_last_layout(network_id, layout_name, db)
+            _finish(db, commit)
             return {**result, "cached": True}
 
     logger.info(
@@ -378,43 +385,54 @@ def calculate_layout(
             data_map_x[db_node_id] = float(x)
             data_map_y[db_node_id] = float(y)
 
-    # Save X
-    bulk_save_node_attributes(network_id, f"{layout_name}_x", "float", data_map_x, db)
-
-    # Save Y
-    bulk_save_node_attributes(network_id, f"{layout_name}_y", "float", data_map_y, db)
-
-    # Stamp cache metadata on both x/y attributes so future calls can detect a cache hit
+    # x, y, their cache stamp and the layout name are saved as one unit: a
+    # failure part-way must not leave an x without its y, or coordinates
+    # without the stamp that marks them current.
     derived_from = f"layout:{layout_name}"
-    update_attribute_cache_metadata(
-        network_id,
-        f"{layout_name}_x",
-        models.NodeAttribute,
-        db,
-        graph_state_hash=current_hash,
-        computation_params=effective_params,
-        is_derived=True,
-        derived_from=derived_from,
-    )
-    update_attribute_cache_metadata(
-        network_id,
-        f"{layout_name}_y",
-        models.NodeAttribute,
-        db,
-        graph_state_hash=current_hash,
-        computation_params=effective_params,
-        is_derived=True,
-        derived_from=derived_from,
-    )
+    try:
+        for axis, data_map in (("x", data_map_x), ("y", data_map_y)):
+            name = f"{layout_name}_{axis}"
+            bulk_save_node_attributes(
+                network_id, name, "float", data_map, db, commit=False
+            )
+            # The stamp lets a later call detect a cache hit.
+            update_attribute_cache_metadata(
+                network_id,
+                name,
+                models.NodeAttribute,
+                db,
+                graph_state_hash=current_hash,
+                computation_params=effective_params,
+                is_derived=True,
+                derived_from=derived_from,
+                commit=False,
+            )
+        _record_last_layout(network_id, layout_name, db)
+        _finish(db, commit)
+    except Exception:
+        if commit:
+            db.rollback()
+        raise
 
-    # Record which layout the network was last drawn with: the next drawing
-    # reads its coordinates from this name.
+    return {**result, "cached": False}
+
+
+def _finish(db: Session, commit: bool) -> None:
+    """Commit, or only flush when the caller commits its whole operation."""
+    if commit:
+        db.commit()
+    else:
+        db.flush()
+
+
+def _record_last_layout(network_id: int, layout_name: str, db: Session) -> None:
+    """Record the layout the network was last laid out with; does not commit.
+
+    The next drawing reads its coordinates from this name.
+    """
     db.query(models.Network).filter(models.Network.id == network_id).update(
         {models.Network.last_layout_name: layout_name}, synchronize_session="fetch"
     )
-    db.commit()
-
-    return {**result, "cached": False}
 
 
 def initial_layout_name(node_count: int) -> str:
@@ -426,13 +444,13 @@ def initial_layout_name(node_count: int) -> str:
     return "forceatlas2" if fa2_settles(node_count) else "spring"
 
 
-def calculate_initial_layout(network_id: int, db: Session) -> dict:
+def calculate_initial_layout(network_id: int, db: Session, commit: bool = True) -> dict:
     """Compute the first layout of a network: uploaded, or newly extracted.
 
     Returns `calculate_layout`'s summary; its `layout_name` says which one ran.
     """
     count = db.query(models.Node).filter(models.Node.network_id == network_id).count()
-    return calculate_layout(network_id, initial_layout_name(count), db)
+    return calculate_layout(network_id, initial_layout_name(count), db, commit=commit)
 
 
 __all__ = [

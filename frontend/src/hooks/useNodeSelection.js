@@ -24,8 +24,24 @@ const resolveNetworkId = async (chatId) => {
  * changes with the selection, and it goes to the details panel alone.
  */
 export const useNodeSelection = (chatId) => {
+  const networkId = useNetworkStore((state) => state.networkId);
   const [selectedNode, setSelectedNode] = useState(null);
   const [contextNode, setContextNode] = useState(null);
+
+  // A selection belongs to one chat's network. Opening another chat, or a
+  // network replacing the current one, clears it, so a `[Context: …]` for a
+  // node from elsewhere is never sent. Learning the id of a network that had
+  // none yet (resolveNetworkId) is the same network and keeps it.
+  const [scope, setScope] = useState({ chatId, networkId });
+  if (scope.chatId !== chatId || scope.networkId !== networkId) {
+    const otherNetwork = scope.chatId !== chatId
+      || (scope.networkId != null && scope.networkId !== networkId);
+    setScope({ chatId, networkId });
+    if (otherNetwork) {
+      setSelectedNode(null);
+      setContextNode(null);
+    }
+  }
 
   const handleNodeClick = useCallback(async (node) => {
     // Open the panel at once; details fill in when they arrive.

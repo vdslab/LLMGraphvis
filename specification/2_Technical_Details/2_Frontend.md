@@ -28,7 +28,7 @@
 | NetworkChatPage | `/chat/{id}` | **必要** | ネットワーク可視化とチャット UI を統合したメイン画面 |
 | SettingsPage | `/settings` | **必要** | パスワード変更、既定モデル、トークン使用量の集計（ADR [0026](../4_Decisions/0026-user-settings.md)） |
 
-認証トークンは `HttpOnly` Cookie としてバックエンドが発行し、ブラウザが自動的にリクエストへ含める。クライアントの JavaScript がトークンに触れる経路は存在しない（根拠は [0_Architecture.md](./0_Architecture.md) 0.2）。トークン失効は `401` 応答として観測し、ログイン画面へ遷移する。
+認証トークンは `HttpOnly` Cookie としてバックエンドが発行し、ブラウザが自動的にリクエストへ含める。フロントエンドの JavaScript はトークンを読まず、保持もしない（根拠は [0_Architecture.md](./0_Architecture.md) 0.2）。`/auth/token` と `/auth/register` は同じトークンをレスポンス本文にも返すが、これはブラウザ以外の API クライアント（スクリプトや評価用ツール）が `Authorization` ヘッダーで使うためのものである。トークン失効は `401` 応答として観測し、ログイン画面へ遷移する。
 
 ## 2.3. ターンのライフサイクル契約
 
@@ -129,10 +129,12 @@ SSE イベントとの役割分担は次の通り。
 
 ### 2.5.1. `<thought>` は特別である
 
-`thought` directive はエンジンがモデルの推論の周囲にのみ書き込む。
-**他のいかなるコードもこの directive を出力してはならない。** 「Thinking」という見出しで
+`thought` directive はモデルの推論の周囲にのみ書き込まれる。書き込むのは、ネイティブの thinking ではエンジン、
+テキストで推論を出すプロバイダー（OpenAI 互換、LM Studio）では `markup.sanitize_model_output` である。
+後者はモデルが今も出力する `<thought>` タグを directive に変換する。
+**それ以外のコードはこの directive を出力してはならない。** 「Thinking」という見出しで
 提示してよい唯一のブロックがこれであり、2.4.1 と同じ原則をメッセージ本文側で表現したものである。
-旧会話の `<thought>` は同じ意味として読み取る。
+保存済みの旧会話に残る `<thought>` も同じ意味として読み取る。
 
 ### 2.5.2. 失敗したターンは `:::error` で残す
 

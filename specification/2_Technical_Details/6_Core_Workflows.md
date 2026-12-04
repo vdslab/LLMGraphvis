@@ -62,7 +62,7 @@ sequenceDiagram
     N->>N: 1. GraphMLを正規化<br/>(格納型 data_type と尺度 measurement の推定)
     N->>DB: 2. ノードとエッジをDBに保存<br/>(値は型別のテーブルへ)
     DB-->>N: 保存成功
-    N->>N: 3. 初期レイアウト(ForceAtlas2)を計算
+    N->>N: 3. 初期レイアウトを計算<br/>(規模に応じて ForceAtlas2 か spring、ADR 0047)
     N->>DB: 4. 計算したx, y座標を属性として保存<br/>(role=coordinate、来歴付き)
     DB-->>N: 保存成功
     N->>N: 5. デフォルトスタイルを適用した<br/>初期レンダリングデータを生成
@@ -107,52 +107,25 @@ sequenceDiagram
     LLM-->>B: 推論ストリーム
     B-->>F: SSEイベント (event: thinking_stream, data: モデルの推論テキスト)
     note right of LLM: ユーザー指示を解釈し、<br/>可視化の全体計画を立てる。
-    LLM-->>B: ツール呼び出し要求 (1. read_resource)
+    note right of LLM: 属性一覧はシステムプロンプトの<br/>ネットワーク文脈で受け取っている（1.3.1）。
+    LLM-->>B: ツール呼び出し要求 (1. analysis_degree_centrality)
 
     %% Step 2: Backend executes tools and streams status
-    B-->>F: SSEイベント (event: tool_execution, data: { tool: "read_resource", status: "started" })
-    B->>N: Call MCP Tool: read_resource (uri: "network://.../attributes/nodes")
-    N->>DB: 属性テーブル群から属性名一覧をクエリ
-    DB-->>N: 属性リスト
-    N-->>B: 属性リスト（例: [{name: 'weight'}, {name: 'community_id'}]）
-    B-->>F: SSEイベント (event: tool_execution, data: { tool: "read_resource", status: "completed" })
-
-    %% Step 3: Backend continues planning with LLM
-    B->>LLM: 属性リストをツール実行結果として送信
-    LLM-->>B: ツール呼び出し要求 (2. analysis_degree_centrality)
-
-    %% Step 4: Backend executes analysis_degree_centrality
     B-->>F: SSEイベント (event: tool_execution, data: { tool: "analysis_degree_centrality", status: "started" })
     B->>N: Call MCP Tool: analysis_degree_centrality
-    N-->>B: 計算完了
+    N-->>B: 計算完了（保存した属性名を含む）
     B-->>F: SSEイベント (event: tool_execution, data: { tool: "analysis_degree_centrality", status: "completed" })
-    
-    B->>LLM: ツール実行結果（成功）を送信
-    LLM-->>B: ツール呼び出し要求 (3. read_resource)
-
-    %% Step 5: Backend executes read_resource (Verification)
-    B-->>F: SSEイベント (event: tool_execution, data: { tool: "read_resource", status: "started" })
-    B->>N: Call MCP Tool: read_resource
-    N-->>B: 更新された属性リスト
-    B-->>F: SSEイベント (event: tool_execution, data: { tool: "read_resource", status: "completed" })
 
     B->>LLM: ツール実行結果（成功）を送信
-    LLM-->>B: ツール呼び出し要求 (4. layout_forceatlas2)
+    LLM-->>B: ツール呼び出し要求 (2. visualization_set_node_size)
 
-    %% Step 6: Backend executes layout_forceatlas2 (Strict Requirement)
-    B-->>F: SSEイベント (event: tool_execution, data: { tool: "layout_forceatlas2", status: "started" })
-    B->>N: Call MCP Tool: layout_forceatlas2
-    N-->>B: 計算完了
-    B-->>F: SSEイベント (event: tool_execution, data: { tool: "layout_forceatlas2", status: "completed" })
-
-    B->>LLM: ツール実行結果（成功）を送信
-    LLM-->>B: ツール呼び出し要求 (5. visualization_generate)
-
-    %% Step 7: Backend executes visualization_generate
-    B-->>F: SSEイベント (event: tool_execution, data: { tool: "visualization_generate", status: "started" })
-    B->>N: Call MCP Tool: visualization_generate
-    N-->>B: 最終レンダリングデータ { nodes: [...], links: [...] }
-    B-->>F: SSEイベント (event: tool_execution, data: { tool: "visualization_generate", status: "completed" })
+    %% Step 3: Backend executes the drawing tool
+    B-->>F: SSEイベント (event: tool_execution, data: { tool: "visualization_set_node_size", status: "started" })
+    B->>N: Call MCP Tool: visualization_set_node_size
+    N-->>B: 受領結果（件数・凡例・品質指標。行は含まない）
+    B->>N: GET …/visualization?quality=false（REST、1.2.5）
+    N-->>B: 描画データ { nodes: [...], links: [...] }
+    B-->>F: SSEイベント (event: tool_execution, data: { tool: "visualization_set_node_size", status: "completed" })
 
     %% Step 7: Backend sends final data and text response via SSE
     B-->>F: SSEイベント (event: render_update, data: { nodes, links })
@@ -176,12 +149,12 @@ sequenceDiagram
     - Backendは`POST /chat/{id}/process`のリクエストを受け取ると、メッセージをDBに保存し、即座に`202 Accepted`を返す。これにより、フロントエンドはブロックされない。
 
 2.  **LLMによるプランニングとツールの実行**:
-    - LLMの思考プロセスや、`read_resource`、`analysis_degree_centrality`、`layout_forceatlas2`、`visualization_generate`といったツールの実行状況は、`thinking_stream`や`tool_execution`といった専用のSSEイベントを通じて逐一フロントエンドに通知される。
-    - **重要**: LLMは計算を実行した後、必ず再度`read_resource`を呼び出して、新しい属性が利用可能になったことを確認してから`visualization_generate`を呼び出す。また、**「name」や「label」などの属性が存在する場合、それを識別可能なラベルとして自動的に選択する。**
+    - LLMの思考プロセスや、`analysis_degree_centrality`、`visualization_set_node_size`といったツールの実行状況は、`thinking_stream`や`tool_execution`といった専用のSSEイベントを通じて逐一フロントエンドに通知される。
+    - 計算ツールは保存した属性名を結果で返す（例: `{algorithm}_community`）。モデルはその名前を次の描画ツールにそのまま渡す。属性一覧は毎ターンの文脈に注入されるので、確認のためのツール呼び出しは挟まない。
 
 3.  **最終的な結果の通知**:
-    - `visualization_generate`が完了すると、Backendは2つの重要な情報をSSEで送信する。
-        1.  `render_update`イベント: NetworkXAPIが生成した最終的なレンダリングデータ（`{nodes, links}`）を送信する。フロントエンドはこれを受けてグラフを再描画する。
+    - 描画ツールが完了すると、Backendは2つの重要な情報をSSEで送信する。
+        1.  `render_update`イベント: 受領結果を見て REST で取得したレンダリングデータ（`{nodes, links}`）を送信する。フロントエンドはこれを受けてグラフを再描画する。
         2.  `message`イベント: LLMが生成した最終的なテキスト応答（例：「次数中心性を計算し、ノードのサイズに反映しました。これにより、ネットワーク内で最も影響力のあるノードが視覚的に強調されます。」）を送信する。ここには、**なぜその計算を行ったのか、なぜその可視化設定を選んだのかという理由**が含まれるべきである。また、**ユーザーが入力した言語と同じ言語で応答する**ことが必須である。フロントエンドはこれを受けてチャット履歴を更新する。
 
 この設計により、フロントエンドとバックエンドは完全に疎結合となり、ユーザーは処理の途中経過をリアルタイムに把握しながら、待たされることなくアプリケーションの操作を続けることができます。
@@ -475,36 +448,32 @@ sequenceDiagram
     Backend-->>User: Render Update
 ```
 
-## 6.12. Verification First Workflow (安全な可視化フロー)
+## 6.12. 属性の確認フロー（存在しない属性を使わせない）
 
-**目的:** LLMが「存在しない属性」を使用してエラーやハルシネーション（幻覚）を起こすのを防ぐため、計算や可視化の前に必ずデータの存在確認を行うフローです。LLMはシステムプロンプトにより、この手順を遵守するよう強制されています。
+**目的:** LLMが「存在しない属性」を使ってエラーやハルシネーションを起こすのを防ぐ。確認はモデルのツール呼び出しではなく、2 つの仕組みで行う。
+
+1. **文脈の注入**: Backend は毎ターン、現在のネットワークの属性一覧をシステムプロンプトに付ける（[1_Backend.md](./1_Backend.md) 1.3.1）。モデルは確認のためのツール呼び出しをせずに属性を選べる。
+2. **ガード**: それでも存在しない属性を参照した呼び出しは、PRE フック `guard_attribute_exists` が実行前に拒否する。拒否理由はツール結果としてモデルに返り、モデルは計算ツールを先に呼ぶなどして自己修正する（1.3.3）。
 
 ```mermaid
 sequenceDiagram
     participant LLM
     participant Backend
     participant NetworkXAPI
-    
+
+    Note over Backend: システムプロンプトに属性一覧を注入<br/>（"degree_centrality" はまだない）
     Note right of LLM: ユーザー: "Degreeで色付けして"
 
-    critical Phase 1: Verification (確認)
-        LLM->>Backend: read_resource("network://{id}/attributes/nodes")
-        Backend->>NetworkXAPI: Call MCP Tool: read_resource
-        NetworkXAPI-->>Backend: { attributes: [{name: "id", ...}] }
-        note right of LLM: "degree" がリストにないことを確認
-    end
+    LLM->>Backend: analysis_degree_centrality()
+    Backend->>NetworkXAPI: Call MCP Tool: analysis_degree_centrality
+    NetworkXAPI-->>Backend: Success（保存した属性名を含む）
 
-    critical Phase 2: Action (計算)
-        LLM->>Backend: analysis_degree_centrality()
-        Backend->>NetworkXAPI: Call MCP Tool: analysis_degree_centrality
-        NetworkXAPI-->>Backend: Success
-    end
+    LLM->>Backend: visualization_set_node_color(attribute: "degree_centrality")
+    Note over Backend: guard_attribute_exists が属性の存在を確認
+    Backend->>NetworkXAPI: Call MCP Tool: visualization_set_node_color
+    NetworkXAPI-->>Backend: 受領結果
 
-    critical Phase 3: Finalization (可視化)
-        LLM->>Backend: visualization_generate(node_color_config={attribute: "degree"})
-        Backend->>NetworkXAPI: Call MCP Tool: visualization_generate
-        NetworkXAPI-->>Backend: Render Data
-    end
+    Note over LLM, Backend: 属性が存在しなければ、ガードの拒否理由が<br/>ツール結果として返り、モデルが自己修正する
 ```
 
 ## 6.13. ツール実行ループとコンテキスト切り替え
@@ -556,7 +525,7 @@ sequenceDiagram
     Note over Engine, Hook: ★ POST フックが new_network_id を検出 ★
     Engine->>Hook: POST_TOOL ディスパッチ
     Hook->>DB: チャットのネットワーク参照を更新
-    Hook->>MCP: visualization_generate（新しいネットワークに対して）
+    Hook->>MCP: GET …/visualization（REST、新しいネットワークに対して。1.2.5）
     MCP-->>Hook: レンダリングデータ
     Hook->>Queue: SSE送信 "render_update"
 

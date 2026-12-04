@@ -67,6 +67,23 @@ describe('useChatConnection', () => {
     expect(resyncMessages).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['thinking_stream', { content: 'late thought' }],
+    ['tool_execution', { status: 'started', tool: 'layout_spring' }],
+    ['progress', { label: 'Importing', status: 'running' }],
+  ])('does not reopen an ended turn on a late %s event', (type, data) => {
+    // Earlier tests replace store actions with mocks: start from the real ones.
+    useChatStore.setState(useChatStore.getInitialState(), true);
+    useChatStore.setState({ isLoading: true, refreshUsage: vi.fn() });
+    renderHook(() => useChatConnection('1', true));
+    const es = FakeEventSource.last;
+    act(() => es.onopen());
+    act(() => es.dispatch('agent_error', 'boom'));
+    act(() => es.dispatch(type, data));
+
+    expect(useChatStore.getState().isLoading).toBe(false);
+  });
+
   it('reopens a closed stream when the tab comes back into view', () => {
     useChatStore.setState({ resyncMessages: vi.fn().mockResolvedValue() });
     renderHook(() => useChatConnection('1', true));
