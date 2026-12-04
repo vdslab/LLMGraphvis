@@ -241,8 +241,9 @@ def guard_expensive_computation(ctx: HookContext) -> Optional[ToolCallDecision]:
     """Block super-linear computations on graphs above a node threshold.
 
     Without this, a betweenness-centrality call on a large graph occupies the
-    request until it finishes — there is no timeout anywhere in the tool path —
-    so the user sees a hung chat rather than an explanation.
+    turn until it finishes: the MCP call limit (`MCP_CALL_TIMEOUT`) is long so
+    heavy layouts survive, and networkx-api keeps computing past it anyway. The
+    user sees a hung chat rather than an explanation.
 
     Escape hatches, both environment-level: raise
     `AGENT_EXPENSIVE_NODE_THRESHOLD`, or set
