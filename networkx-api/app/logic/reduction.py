@@ -1,8 +1,9 @@
 """Ways to shrink a large network, measured before anything is created (ADR 0034).
 
-Every candidate names the existing extraction tool and arguments that would
-produce it, so applying one is an ordinary tool call and this module never
-writes. "Large" is defined by layout cost: the size at which a default
+Every candidate names the extraction tool and arguments that would produce
+it, and under `first` the analysis that saves the attribute the extraction
+filters on (ADR 0053), so applying one is ordinary tool calls and this module
+never writes. "Large" is defined by layout cost: the size at which a default
 ForceAtlas2 run no longer fits its iteration budget (ADR 0033).
 """
 
@@ -101,10 +102,15 @@ def _largest_component(G, network_id, target) -> Optional[Dict[str, Any]]:
         return None
     largest = max(components, key=len)
     isolates = sum(1 for c in components if len(c) == 1)
+    analysis, attribute = (
+        ("analysis_weakly_connected_components", "weakly_connected_component")
+        if G.is_directed()
+        else ("analysis_connected_components", "connected_component")
+    )
     return {
         "method": "largest_component",
-        "tool": "subgraph_largest_component",
-        "arguments": {"network_id": network_id},
+        # Component ids are numbered by size, so "0" is the largest (ADR 0052).
+        **_filter_steps(network_id, analysis, {}, attribute, categories=["0"]),
         **_size(G, largest),
         "_keep": largest,
         "drops": (
@@ -117,7 +123,7 @@ def _largest_component(G, network_id, target) -> Optional[Dict[str, Any]]:
 
 def _k_core(G, network_id, target) -> Optional[Dict[str, Any]]:
     """The smallest k whose k-core fits `target`, or the innermost core."""
-    # Self-loops are dropped, as subgraph_k_core does before nx.k_core.
+    # Self-loops are dropped, as analysis_core_number does.
     H = G.copy()
     H.remove_edges_from(nx.selfloop_edges(H))
     if H.number_of_edges() == 0:
@@ -136,8 +142,10 @@ def _k_core(G, network_id, target) -> Optional[Dict[str, Any]]:
     nodes = [node for node, c in core.items() if c >= k]
     return {
         "method": "k_core",
-        "tool": "subgraph_k_core",
-        "arguments": {"network_id": network_id, "k": k},
+        **_filter_steps(
+            network_id, "analysis_core_number", {}, "core_number", ranges=[{"min": k}]
+        ),
+        "k": k,
         **_size(G, nodes),
         "_keep": nodes,
         "drops": (
@@ -151,7 +159,7 @@ def _k_core(G, network_id, target) -> Optional[Dict[str, Any]]:
 def _min_degree(G, network_id, target) -> Optional[Dict[str, Any]]:
     """The smallest degree cut-off leaving at most `target` nodes.
 
-    Degrees count self-loops, as subgraph_high_degree_nodes does.
+    Degrees count self-loops, as analysis_degree_centrality does.
     """
     degrees = sorted((d for _, d in G.degree()), reverse=True)
     if not degrees or degrees[0] < 2:
@@ -169,12 +177,34 @@ def _min_degree(G, network_id, target) -> Optional[Dict[str, Any]]:
     nodes = [node for node, d in G.degree() if d >= cutoff]
     return {
         "method": "min_degree",
-        "tool": "subgraph_high_degree_nodes",
-        "arguments": {"network_id": network_id, "min_degree": cutoff},
+        **_filter_steps(
+            network_id,
+            "analysis_degree_centrality",
+            {"normalized": False},
+            "degree_centrality",
+            ranges=[{"min": cutoff}],
+        ),
+        "min_degree": cutoff,
         **_size(G, nodes),
         "_keep": nodes,
         "drops": f"every node with fewer than {cutoff} links, and their edges",
         "keeps": "the most connected nodes (hubs), even if they end up disconnected",
+    }
+
+
+def _filter_steps(network_id, analysis, analysis_args, attribute, **condition):
+    """Save `attribute` with `analysis`, then extract on it."""
+    return {
+        "first": {
+            "tool": analysis,
+            "arguments": {"network_id": network_id, **analysis_args},
+            "saves": attribute,
+        },
+        "tool": "subgraph_extract_filter",
+        "arguments": {
+            "network_id": network_id,
+            "conditions": [{"attribute_name": attribute, **condition}],
+        },
     }
 
 

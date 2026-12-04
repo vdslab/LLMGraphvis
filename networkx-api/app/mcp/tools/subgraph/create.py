@@ -24,8 +24,8 @@ def subgraph_list(
     Lists all subgraphs derived from the given parent network.
 
     Use this to discover previously created subgraphs before navigating to them
-    with `visualization_switch_network` (to switch and render) or `network_select`
-    (to change analysis context without rendering).
+    with `visualization_switch_network`, which shows it and makes it the network
+    that analysis runs on.
 
     Returns:
         dict: {"subgraphs": [{"id": int, "name": str, "created_at": str}]}

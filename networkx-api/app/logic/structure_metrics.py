@@ -17,17 +17,19 @@ from .utils.graph_builder import build_graph_from_db
 
 def core_numbers(network_id, db, limit=None, save=False):
     graph = build_graph_from_db(network_id, db)
-    if nx.number_of_selfloops(graph):
-        raise ValueError(
-            "Core numbers require a graph without self-loops; this network has "
-            f"{nx.number_of_selfloops(graph)}."
-        )
+    # nx.core_number refuses self-loops; a node's link to itself does not tie
+    # it to a group, so it is ignored.
+    self_loops = nx.number_of_selfloops(graph)
+    if self_loops:
+        graph.remove_edges_from(list(nx.selfloop_edges(graph)))
     values = nx.core_number(graph)
     if limit is None:
         result = {"core_numbers": values}
     else:
         result = shaped_per_node(values, limit, key="core_numbers")
     result["is_directed"] = graph.is_directed()
+    if self_loops:
+        result["self_loops_ignored"] = self_loops
     if save:
         result["saved_attribute"] = derived.save_node_values(
             network_id,
