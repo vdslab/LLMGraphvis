@@ -184,6 +184,7 @@ const LegendPanel = () => {
           {filter.isolated_nodes > 0 && (
             <div style={{ ...rowStyle, marginTop: '4px', marginBottom: 0 }}>
               {filter.isolated_nodes} nodes left without edges
+              {filter.isolated === 'hide' ? ' (hidden)' : filter.isolated === 'dim' ? ' (dimmed)' : ''}
             </div>
           )}
         </div>
