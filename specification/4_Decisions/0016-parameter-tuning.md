@@ -1,6 +1,6 @@
 # 0016. パラメーター調整は言葉を主とし、上級者向けパネルと状態を共有する
 
-- **状態**: 採用
+- **状態**: 採用（パネルを上級者向けとした部分を [0056](./0056-one-ui-for-every-level.md) で改定）
 - **日付**: 2026-09-17
 - **関連**: [0004](./0004-conversation-inputs.md)（入力要求）、[0010](./0010-progressive-tool-disclosure.md)（段階的公開）、[0014](./0014-activation-survives-a-question.md)（回答をまたぐ公開状態）
 

@@ -22,7 +22,7 @@
 | [0013](./0013-composite-encoding-and-conversation.md) | 視覚チャネルを合成して提案し、会話で進める | 採用 |
 | [0014](./0014-activation-survives-a-question.md) | ツール公開状態は ask_user の回答をまたいで引き継ぐ | 採用 |
 | [0015](./0015-allow-consecutive-choice-ui.md) | 回答再開ターンでの分析後の選択肢提示を許可する | 採用 |
-| [0016](./0016-parameter-tuning.md) | パラメーター調整は言葉を主とし、上級者向けパネルと状態を共有する | 採用 |
+| [0016](./0016-parameter-tuning.md) | パラメーター調整は言葉を主とし、上級者向けパネルと状態を共有する | 採用（一部を 0056 で改定） |
 | [0017](./0017-layout-quality-metrics.md) | レイアウトは描画結果を数値で評価し、パラメーターの数値はコードだけが持つ | 採用 |
 | [0018](./0018-layout-tuning-choice.md) | レイアウトを描いた直後に、調整の進め方を3択で尋ねる | 採用 |
 | [0019](./0019-layout-readability-in-the-canvas.md) | 描画した配置の読みやすさをキャンバスから確認できるようにする | 採用 |
@@ -62,3 +62,4 @@
 | [0053](./0053-create-and-show-are-separate-tools.md) | サブグラフを作るツールと表示するツールを分ける | 採用 |
 | [0054](./0054-view-filter-and-edge-threshold.md) | 属性の範囲で絞り込む表示フィルターを置き、抽出と同じ条件で使えるようにする | 採用 |
 | [0055](./0055-generative-panels-in-chat.md) | Gephi でよく触る操作を、チャット内の生成パネルとして出せるようにする | 採用 |
+| [0056](./0056-one-ui-for-every-level.md) | 熟練度で機能を出し分けず、言葉遣いと入口だけを合わせる | 採用 |
