@@ -34,7 +34,7 @@
 | [0025](./0025-normalized-token-usage.md) | トークン使用量をプロバイダー共通の意味で記録する | 採用 |
 | [0026](./0026-user-settings.md) | ユーザー設定: 既定モデルとパスワード変更 | 採用 |
 | [0027](./0027-skills-are-the-only-procedures.md) | 手順は Skill だけに置き、すべてのツールを Skill から到達可能にする | 採用 |
-| [0028](./0028-view-versions.md) | 表示を版として記録し、会話の任意の時点の表示に戻せるようにする | 提案 |
+| [0028](./0028-view-versions.md) | 表示を版として記録し、会話の任意の時点の表示に戻せるようにする | 採用 |
 | [0029](./0029-numeric-mapping-transform-and-edge-style.md) | 数値の対応付けに変換と範囲を与え、エッジを一様に調整できるようにする | 採用 |
 | [0030](./0030-attribute-role-and-measurement.md) | 属性に役割と尺度を持たせ、エンコーディングをそこから選ぶ | 採用 |
 | [0031](./0031-generated-schema-diagram.md) | 列レベルの ER 図はモデルから生成し、仕様書には意図の図だけを描く | 採用 |
