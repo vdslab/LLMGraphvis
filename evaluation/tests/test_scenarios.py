@@ -106,3 +106,23 @@ def test_highlight_only_request_rejects_unrequested_zoom():
     original, state = _degree_drawing()
     state["render"]["viewport"] = {"mode": "nodes", "node_ids": ["0"]}
     assert not check_drawing("focus", original, state, 1)["viewport_unchanged"]
+
+
+def test_persona_variants_share_their_goals_drawing_check():
+    from evaluation.scenarios import PERSONAS, SCENARIOS, persona_metrics
+
+    variants = [s for s in SCENARIOS if s.persona]
+    assert {s.persona for s in variants} == set(PERSONAS)
+    names = {s.name for s in SCENARIOS}
+    assert all(s.judge in names and s.judge != s.name for s in variants)
+    original, state = _degree_drawing()
+    degree = next(s for s in variants if s.name == "degree-beginner")
+    assert all(check_drawing(degree.judge, original, state, 1).values())
+
+    metrics = persona_metrics(
+        "次数中心性で大きさを変えました", ["ask_user", "visualization_set_node_size"]
+    )
+    assert metrics["questions_asked"] == 1
+    assert (
+        "次数" in metrics["technical_terms"] and "中心性" in metrics["technical_terms"]
+    )
