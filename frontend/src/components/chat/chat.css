@@ -1479,3 +1479,37 @@
   font-size: 0.75rem;
   color: var(--md-sys-color-error);
 }
+
+/* ADR 0056: fixed next steps under the latest reply; quiet while typing. */
+.quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 16px 8px;
+  transition: opacity var(--md-sys-motion-duration-short) ease;
+}
+
+.quick-actions.is-faded {
+  opacity: 0.35;
+}
+
+.quick-actions__chip {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--md-sys-color-outline-subtle);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface-variant);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.quick-actions__chip:hover {
+  border-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-primary);
+}
+
+.quick-actions__chip:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}

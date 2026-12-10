@@ -11,6 +11,8 @@ import TurnStatus from './chat/TurnStatus';
 import Composer from './chat/Composer';
 import InputRequest from './chat/InputRequest';
 import ParameterTuning from './chat/ParameterTuning';
+import QuickActions from './chat/QuickActions';
+import { quickActionsFor } from '../utils/quickActions';
 import { interactionKey, latestInteraction, looksJapanese } from '../utils/chatInteraction';
 import './chat/chat.css';
 
@@ -112,6 +114,12 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
   };
 
   const queuedCount = messages.filter((m) => m.status === 'queued').length;
+  const quickActions = isLoading ? [] : quickActionsFor(messages);
+  const pickQuickAction = (action) => {
+    setActiveView('conversation');
+    onMessageSent?.();
+    sendMessage(action.message);
+  };
 
   return (
     <div className="chat">
@@ -202,6 +210,9 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
         )}
       </div>
 
+      {activeView === 'conversation' && (
+        <QuickActions actions={quickActions} faded={Boolean(input.trim())} onPick={pickQuickAction} />
+      )}
       {activeView === 'conversation' && <Composer
         value={input}
         onChange={setInput}

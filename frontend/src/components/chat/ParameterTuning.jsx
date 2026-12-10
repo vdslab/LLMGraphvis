@@ -39,7 +39,7 @@ const TuningHistory = ({ history, text }) => (
 );
 
 /**
- * An expert tuning panel attached to a result (ADR 0016).
+ * A tuning panel attached to a result (ADR 0016, 0056).
  *
  * Words in the chat stay the main way to tune; this panel re-runs the pipeline
  * directly and follows changes the agent made, because both update one server
