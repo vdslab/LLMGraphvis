@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from app.core.database import for_update
 from common import models
 
+from .attributes import attribute_options
 from .forms import (
     TuningError,
     TuningForm,
@@ -53,7 +54,7 @@ def _earlier_calls(db, chat_id, tools) -> list[dict]:
     ]
 
 
-def _build(form: TuningForm, turn_state: dict, network_id: int, earlier=()):
+def _build(form: TuningForm, turn_state: dict, network_id: int, earlier=(), db=None):
     # This turn's calls come last, so they win over earlier turns.
     executed = list(earlier) + list(turn_state.get("executed_calls") or [])
     catalog = turn_state.get("tool_catalog")
@@ -106,7 +107,24 @@ def _build(form: TuningForm, turn_state: dict, network_id: int, earlier=()):
             tool_description=tool_description,
             integer=integer,
         )
-        if field.kind == "select":
+        if field.kind == "attribute":
+            if "string" not in types:
+                raise TuningError(
+                    f"{field.id} does not name an attribute; kind='attribute' is for "
+                    "arguments such as `attribute` that take an attribute name."
+                )
+            current_name = base[field.tool].get(field.argument)
+            options = attribute_options(
+                db, network_id, field.entity, field.accepts, keep=current_name
+            )
+            if len(options) < 2:
+                raise TuningError(
+                    f"{field.id}: the network has fewer than two "
+                    f"{field.accepts} {field.entity} attributes to choose from."
+                )
+            # Drawn as a select; `source` lets the panel say where the list came from.
+            spec.update(kind="select", options=options, source="attribute")
+        elif field.kind == "select":
             enum = schema_value(prop, "enum")
             if enum and not set(field.options) <= set(enum):
                 raise TuningError(f"{field.id}: options must be among {enum}")
@@ -146,7 +164,7 @@ def _build(form: TuningForm, turn_state: dict, network_id: int, earlier=()):
                     "reported, or your recommendation."
                 )
             current = recommended
-        elif field.kind == "select":
+        elif spec["kind"] == "select":
             current = coerce_value(spec, current, label=f"{field.id} current value")
         elif (field.minimum is not None and current < field.minimum) or (
             field.maximum is not None and current > field.maximum
@@ -172,7 +190,11 @@ def present_tuning(chat_id, db, arguments, turn_state) -> dict:
     chat = for_update(db, db.query(models.Chat).filter_by(id=chat_id)).one()
     try:
         fields, steps, values, suggested = _build(
-            form, turn_state, chat.network_id, _earlier_calls(db, chat_id, form.tools)
+            form,
+            turn_state,
+            chat.network_id,
+            _earlier_calls(db, chat_id, form.tools),
+            db=db,
         )
     except TuningError as error:
         db.commit()  # release the chat lock before the turn awaits again

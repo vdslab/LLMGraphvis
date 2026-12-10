@@ -57,9 +57,28 @@ class TuningField(BaseModel):
         pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,63}$",
         description="Exact parameter key of that tool, e.g. 'resolution'.",
     )
-    kind: Literal["slider", "number", "select"] = Field(
+    kind: Literal["slider", "number", "select", "attribute"] = Field(
         description="slider for a numeric parameter with a sensible range (the usual "
-        "case); number for an open-ended one; select for named choices."
+        "case); number for an open-ended one; select for named choices; attribute "
+        "for an argument that names a node or edge attribute (e.g. the `attribute` "
+        "of visualization_set_node_color): the panel lists the network's attributes "
+        "that fit `accepts`, so you give no options."
+    )
+    accepts: Literal["numeric", "categorical", "any"] = Field(
+        default="any",
+        description="attribute only: which attributes to list. numeric for size, "
+        "width and gradient colour; categorical for colour by group; any otherwise.",
+    )
+    entity: Literal["node", "edge"] = Field(
+        default="node",
+        description="attribute only: list node attributes or edge attributes.",
+    )
+    label: str | None = Field(
+        default=None,
+        max_length=40,
+        description="A short plain-language name for the row in the conversation "
+        "language (e.g. 'まとまりの細かさ' for resolution). Shown as the row title; "
+        "the real argument name is shown beside it, small.",
     )
     minimum: float | None = Field(
         default=None,
@@ -141,6 +160,15 @@ class TuningField(BaseModel):
 
     @model_validator(mode="after")
     def check_controls(self):
+        if self.kind == "attribute":
+            if self.options or any(
+                v is not None for v in (self.minimum, self.maximum, self.step)
+            ):
+                raise ValueError(
+                    "attribute fields list the network's attributes themselves; "
+                    "give no options, minimum, maximum or step"
+                )
+            return self
         if self.kind == "select":
             if len(self.options) < 2:
                 raise ValueError("select needs at least two options")

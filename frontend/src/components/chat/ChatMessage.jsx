@@ -4,6 +4,7 @@ import { parseMessageContent } from '../../utils/parseMessageContent';
 import Disclosure from './Disclosure';
 import ToolCall from './ToolCall';
 import Markdown from './Markdown';
+import ViewRestore from './ViewRestore';
 import { interactionForExecution, interactionKey, looksJapanese } from '../../utils/chatInteraction';
 
 /**
@@ -105,6 +106,8 @@ const ChatMessage = ({
   onDiscard,
   canAnswer = false,
   detachedInteractionKey = null,
+  viewVersion = null,
+  railKey = undefined,
 }) => {
   const blocks = useMemo(
     () => parseMessageContent(message.content),
@@ -127,7 +130,7 @@ const ChatMessage = ({
 
   if (message.role === 'user') {
     return (
-      <div className={`msg msg--user msg--${message.status || 'sent'}`}>
+      <div className={`msg msg--user msg--${message.status || 'sent'}`} data-rail-key={railKey}>
         <div className="bubble bubble--user">{message.content}</div>
         <div className="msg__footnote">
           {message.status === 'queued' && (
@@ -182,7 +185,7 @@ const ChatMessage = ({
   }
 
   return (
-    <div className="msg msg--assistant">
+    <div className="msg msg--assistant" data-rail-key={railKey}>
       {blocks.map((block, idx) => {
         switch (block.type) {
           case 'thought':
@@ -238,6 +241,8 @@ const ChatMessage = ({
           ))}
         </Disclosure>
       )}
+
+      {viewVersion && <ViewRestore version={viewVersion} japanese={looksJapanese(message.content)} />}
     </div>
   );
 };

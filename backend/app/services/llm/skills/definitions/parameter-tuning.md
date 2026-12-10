@@ -2,7 +2,7 @@
 name: parameter-tuning
 description: Adjusting parameters from the user's words ("a bit finer", "spread it out", "resolution 1.3", "the previous one was better"), and attaching an expert tuning panel to parameter-sensitive results. Load this when a request changes how an existing result was computed or laid out.
 triggers: [parameter, parameters, tune, tuning, adjust, slider, resolution, finer, coarser, spread, previous, パラメーター, パラメータ, 調整, 解像度, 細かく, 粗く, もう少し, もっと, 半分, 倍, 広げ, 狭め, さっき, 戻して, スライダー]
-related_tools: [offer_parameter_tuning, apply_parameter_tuning, visualization_get_state, analysis_louvain_communities, analysis_greedy_modularity_communities, analysis_pagerank, layout_forceatlas2, layout_spring, layout_arf, layout_suggest_parameters, visualization_set_node_color, visualization_set_node_size, visualization_generate]
+related_tools: [offer_parameter_tuning, apply_parameter_tuning, visualization_get_state, analysis_louvain_communities, analysis_greedy_modularity_communities, analysis_pagerank, layout_forceatlas2, layout_spring, layout_arf, layout_suggest_parameters, visualization_set_node_color, visualization_set_node_size, visualization_set_filter, visualization_generate]
 ---
 
 ## Words Are the Main Path
@@ -28,7 +28,10 @@ Offer `offer_parameter_tuning` in the same turn when the result depends strongly
 - **Fields**: 1–4, most influential first. Pair parameters that act together (ForceAtlas2 `scaling_ratio` + `gravity`; `min_size` + `max_size`).
 - **Ranges** should cover what is worth exploring on this data, not the whole mathematical domain, and must include the current value.
 - **low_label / high_label**: what each end does to the view, in the conversation language.
+- **label**: a short plain name for the row in the conversation language ("まとまりの細かさ" for `resolution`, "線の強さの下限" for `edge_min`). It is the row title; the real argument name stays beside it for users who know it. Write it for every field.
 - **explanation**: one sentence on what the parameter does to the view, in the conversation language. It replaces the tool's English description on the panel, so write it whenever the conversation is not in English.
+- **Attribute fields**: for an argument that names an attribute (the `attribute` of `visualization_set_node_color`, `visualization_set_node_size`, `visualization_set_edge_width`), use `kind='attribute'` with `accepts` (`numeric` for size, width and gradients; `categorical` for colour by group) and `entity` (`node` or `edge`). The panel lists the network's fitting attributes itself; give no options. Pair it with the scale (`scale_type` or `transform`) as a select when the attribute decides the scale.
+- **Filters**: a `visualization_set_filter` call is tuned like any drawing: offer its bound (`edge_min`, `node_min`) as a slider. The panel then also offers to extract what the filter shows (`view-filter`).
 - **Suggested value**: choose one from `[Current Network Context]` (node count, density, weights) and the result you just saw, with a one-sentence `rationale`. It is shown, not applied. If you are confident it is better, run the tool with it before offering the panel instead. Omit it when you have no data-grounded reason, unless the tool ran with an automatic default (then pass the effective value it reported).
 - **In your text**: say what the fields change, and that the user can simply tell you how to adjust it.
 

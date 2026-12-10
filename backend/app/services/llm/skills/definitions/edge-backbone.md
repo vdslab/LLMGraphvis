@@ -2,7 +2,7 @@
 name: edge-backbone
 description: Dense networks that draw as a hairball (layout_quality reports `dense_edges`, or every node links to many others) — why no layout parameter fixes it, how to offer an edge backbone that keeps every node and only its strongest ties, and how to draw and read the result.
 triggers: [hairball, ヘアボール, 毛玉, dense, 密集, 密すぎ, 線が多, エッジが多, too many edges, backbone, バックボーン, 間引, thin out, sparsify, similarity network, 類似度, まとまりが見え, groups do not separate, 塊]
-related_tools: [subgraph_suggest_reduction, subgraph_edge_backbone, visualization_switch_network, layout_profile, layout_spring, layout_forceatlas2, visualization_generate, visualization_set_edge_color, visualization_set_node_color, analysis_connected_components, ask_user]
+related_tools: [subgraph_suggest_reduction, subgraph_edge_backbone, visualization_set_filter, visualization_switch_network, layout_profile, layout_spring, layout_forceatlas2, visualization_generate, visualization_set_edge_color, visualization_set_node_color, analysis_connected_components, ask_user]
 ---
 
 ## Recognise it
@@ -32,11 +32,17 @@ Thinning edges changes what later metrics are computed on, so the user chooses
 3. Offer keeping the whole network too, with fainter edges
    (`visualization_set_edge_color` with a low `opacity`) as the light-touch
    option.
-4. Ask with `ask_user` in the same response as the explanation.
+4. When the user thinks in a weight threshold rather than "k per node", show it
+   first with `visualization_set_filter(edge_attribute=..., edge_min=...)`
+   (`view-filter`): it thins the drawing without creating anything.
+5. Ask with `ask_user` in the same response as the explanation.
 
 ## After the user chooses a backbone
 
-1. `subgraph_edge_backbone` with the chosen candidate's arguments.
+1. `subgraph_edge_backbone` with the chosen candidate's arguments. A threshold
+   that leaves nodes without edges answers `needs_choice: "isolated"` and
+   creates nothing: ask with `ask_user` whether to keep or drop them, then call
+   again with `isolated=`.
 2. `visualization_switch_network` with its `created_network_id`; it opens
    with the parent's positions, which still look like the hairball.
 3. Lay it out with the first layout `layout_profile` recommends for it, then

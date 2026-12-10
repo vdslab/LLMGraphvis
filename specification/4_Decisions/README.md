@@ -22,7 +22,7 @@
 | [0013](./0013-composite-encoding-and-conversation.md) | 視覚チャネルを合成して提案し、会話で進める | 採用 |
 | [0014](./0014-activation-survives-a-question.md) | ツール公開状態は ask_user の回答をまたいで引き継ぐ | 採用 |
 | [0015](./0015-allow-consecutive-choice-ui.md) | 回答再開ターンでの分析後の選択肢提示を許可する | 採用 |
-| [0016](./0016-parameter-tuning.md) | パラメーター調整は言葉を主とし、上級者向けパネルと状態を共有する | 採用 |
+| [0016](./0016-parameter-tuning.md) | パラメーター調整は言葉を主とし、上級者向けパネルと状態を共有する | 採用（一部を 0056 で改定） |
 | [0017](./0017-layout-quality-metrics.md) | レイアウトは描画結果を数値で評価し、パラメーターの数値はコードだけが持つ | 採用 |
 | [0018](./0018-layout-tuning-choice.md) | レイアウトを描いた直後に、調整の進め方を3択で尋ねる | 採用 |
 | [0019](./0019-layout-readability-in-the-canvas.md) | 描画した配置の読みやすさをキャンバスから確認できるようにする | 採用 |
@@ -34,7 +34,7 @@
 | [0025](./0025-normalized-token-usage.md) | トークン使用量をプロバイダー共通の意味で記録する | 採用 |
 | [0026](./0026-user-settings.md) | ユーザー設定: 既定モデルとパスワード変更 | 採用 |
 | [0027](./0027-skills-are-the-only-procedures.md) | 手順は Skill だけに置き、すべてのツールを Skill から到達可能にする | 採用 |
-| [0028](./0028-view-versions.md) | 表示を版として記録し、会話の任意の時点の表示に戻せるようにする | 提案 |
+| [0028](./0028-view-versions.md) | 表示を版として記録し、会話の任意の時点の表示に戻せるようにする | 採用 |
 | [0029](./0029-numeric-mapping-transform-and-edge-style.md) | 数値の対応付けに変換と範囲を与え、エッジを一様に調整できるようにする | 採用 |
 | [0030](./0030-attribute-role-and-measurement.md) | 属性に役割と尺度を持たせ、エンコーディングをそこから選ぶ | 採用 |
 | [0031](./0031-generated-schema-diagram.md) | 列レベルの ER 図はモデルから生成し、仕様書には意図の図だけを描く | 採用 |
@@ -60,3 +60,9 @@
 | [0051](./0051-rest-only-where-called.md) | REST の入口は呼び出し元のあるものだけ残し、エラーの規約はツール側に置く | 採用 |
 | [0052](./0052-analysis-results-as-attributes.md) | 分析の結果はノードとエッジの属性として保存し、可視化に使えるようにする | 採用 |
 | [0053](./0053-create-and-show-are-separate-tools.md) | サブグラフを作るツールと表示するツールを分ける | 採用 |
+| [0054](./0054-view-filter-and-edge-threshold.md) | 属性の範囲で絞り込む表示フィルターを置き、抽出と同じ条件で使えるようにする | 採用 |
+| [0055](./0055-generative-panels-in-chat.md) | Gephi でよく触る操作を、チャット内の生成パネルとして出せるようにする | 採用 |
+| [0056](./0056-one-ui-for-every-level.md) | 熟練度で機能を出し分けず、言葉遣いと入口だけを合わせる | 採用 |
+| [0057](./0057-conversation-rail.md) | 会話の右端に細いレールを置き、依頼・質問・表示の変化へ跳べるようにする | 採用 |
+| [0058](./0058-persona-evaluation.md) | 同じ到達条件を、初心者・中級者・上級者の言い回しで評価する | 採用 |
+| [0059](./0059-optional-gpu-backend.md) | GPU は任意の高速化とし、無い環境でも同じ結果で動かす（設計のみ） | 提案 |

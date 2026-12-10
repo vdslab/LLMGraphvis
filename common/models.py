@@ -58,6 +58,7 @@ class Network(Base):
     last_edge_color_config = Column(JSON, nullable=True)
     last_node_label_config = Column(JSON, nullable=True)
     last_highlight_config = Column(JSON, nullable=True)
+    last_filter_config = Column(JSON, nullable=True)
 
     parent_network_id = Column(
         Integer, ForeignKey("networks.id"), nullable=True, index=True
@@ -506,4 +507,38 @@ class ParameterTuning(Base):
     # The last time the agent was told about panel changes (TURN_START).
     reported_at = Column(DateTime(timezone=True), nullable=True)
     confirmed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class ViewVersion(Base):
+    """One display the chat showed, recorded so it can be shown again (ADR 0028).
+
+    `snapshot` is what restoring writes back (styles, layout, coordinates);
+    `thumbnail` is a thinned copy of the drawing, only for looking at.
+    Restoring records a new version; versions are never rewritten.
+    """
+
+    __tablename__ = "view_versions"
+    __table_args__ = (
+        UniqueConstraint("chat_id", "number", name="unique_chat_view_version"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    chat_id = Column(
+        Integer, ForeignKey("chats.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    network_id = Column(
+        Integer, ForeignKey("networks.id", ondelete="CASCADE"), nullable=False
+    )
+    # The reply that produced it; None for a panel apply or a restore by button.
+    message_id = Column(
+        Integer, ForeignKey("chat_messages.id", ondelete="SET NULL"), nullable=True
+    )
+    # 1, 2, ... within the chat: what the user and the agent call it.
+    number = Column(Integer, nullable=False)
+    source = Column(String, nullable=False)  # turn | panel | restore
+    restored_from = Column(Integer, nullable=True)
+    snapshot = Column(JSON, nullable=False)
+    thumbnail = Column(JSON, nullable=True)
+    content_hash = Column(String(64), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())

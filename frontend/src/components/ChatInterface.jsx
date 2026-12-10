@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, useCallback } from 'react';
+import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { ArrowDown } from 'lucide-react';
 import { useChatStore } from '../stores/chatStore';
@@ -11,7 +11,12 @@ import TurnStatus from './chat/TurnStatus';
 import Composer from './chat/Composer';
 import InputRequest from './chat/InputRequest';
 import ParameterTuning from './chat/ParameterTuning';
-import { interactionKey, latestInteraction, looksJapanese } from '../utils/chatInteraction';
+import QuickActions from './chat/QuickActions';
+import { quickActionsFor } from '../utils/quickActions';
+import { useViewVersionStore, versionsByMessage } from '../stores/viewVersionStore';
+import ConversationRail from './chat/ConversationRail';
+import { MIN_MARKS, railMarks } from '../utils/railMarks';
+import { interactionKey, isUnsent, latestInteraction, looksJapanese } from '../utils/chatInteraction';
 import './chat/chat.css';
 
 // How far from the bottom still counts as "following the conversation".
@@ -47,6 +52,19 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
   const { fileInputRef, handleFileUpload } = useNetworkImport(chatId, isLoading);
 
   const [input, setInput] = useState('');
+  const { versions, loadVersions } = useViewVersionStore(useShallow((state) => ({
+    versions: state.versions,
+    loadVersions: state.load,
+  })));
+  const storedReplies = messages.filter((m) => m.id && !isUnsent(m)).length;
+  // A finished turn may have recorded a version (ADR 0028).
+  useEffect(() => {
+    if (chatId && !isLoading) loadVersions(chatId);
+  }, [chatId, isLoading, storedReplies, loadVersions]);
+  const versionOf = useMemo(() => versionsByMessage(versions), [versions]);
+  const currentVersion = versions.at(-1)?.number;
+  const marks = useMemo(() => railMarks(messages, versionOf), [messages, versionOf]);
+  const hasRail = marks.length >= MIN_MARKS;
   const scrollRef = useRef(null);
   const isAtBottomRef = useRef(true);
   const [showJump, setShowJump] = useState(false);
@@ -112,6 +130,12 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
   };
 
   const queuedCount = messages.filter((m) => m.status === 'queued').length;
+  const quickActions = isLoading ? [] : quickActionsFor(messages);
+  const pickQuickAction = (action) => {
+    setActiveView('conversation');
+    onMessageSent?.();
+    sendMessage(action.message);
+  };
 
   return (
     <div className="chat">
@@ -147,7 +171,8 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
       />
 
       <div className="chat__body">
-        <div className="chat__scroll" id="chat-conversation-panel"
+        <div className={hasRail ? 'chat__scroll chat__scroll--with-rail' : 'chat__scroll'}
+          id="chat-conversation-panel"
           role={interaction ? 'tabpanel' : undefined}
           aria-labelledby={interaction ? 'chat-conversation-tab' : undefined}
           ref={scrollRef} onScroll={handleScroll}
@@ -162,10 +187,15 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
 
           {messages.map((message) => (
             <ChatMessage key={message.id} message={message} onRetry={retryMessage}
+              railKey={String(message.id ?? message.localId)}
               onRelease={(held, options) => releaseHeld(held.localId, options)}
               onDiscard={(held) => discardHeld(held.localId)}
               canAnswer={interaction?.kind === 'choice'}
-              detachedInteractionKey={currentInteractionKey} />
+              detachedInteractionKey={currentInteractionKey}
+              viewVersion={(() => {
+                const version = versionOf.get(message.id);
+                return version && version.number !== currentVersion ? version : null;
+              })()} />
           ))}
 
           <TurnStatus
@@ -190,6 +220,10 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
           </div>
         )}
 
+        {activeView === 'conversation' && (
+          <ConversationRail marks={marks} scrollRef={scrollRef} japanese={looksJapanese(messages.find((m) => m.role === 'user')?.content)} />
+        )}
+
         {showJump && activeView === 'conversation' && (
           <button
             type="button"
@@ -202,6 +236,9 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
         )}
       </div>
 
+      {activeView === 'conversation' && (
+        <QuickActions actions={quickActions} faded={Boolean(input.trim())} onPick={pickQuickAction} />
+      )}
       {activeView === 'conversation' && <Composer
         value={input}
         onChange={setInput}

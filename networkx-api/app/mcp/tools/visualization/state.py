@@ -208,7 +208,7 @@ def visualization_reset_style(
     targets: Annotated[
         List[str],
         Field(
-            description="Which visual channels to return to their default. Any of: 'node_color', 'node_size', 'node_label', 'edge_color', 'edge_width', 'highlight'. Pass several to reset several at once; pass only the ones you mean, since the rest are preserved. The zoom is not a channel: reset it with visualization_set_viewport(target='all')."
+            description="Which visual channels to return to their default. Any of: 'node_color', 'node_size', 'node_label', 'edge_color', 'edge_width', 'highlight', 'filter'. Pass several to reset several at once; pass only the ones you mean, since the rest are preserved. The zoom is not a channel: reset it with visualization_set_viewport(target='all')."
         ),
     ],
 ) -> dict:

@@ -1,0 +1,229 @@
+"""Versions of what the chat showed: record, list, restore (ADR 0028).
+
+A version is recorded after a reply that drew something, after a panel apply,
+and after a restore. Restoring writes the version's snapshot back, draws it,
+and records a new version, so going back can itself be undone.
+Recording never fails a turn: errors are logged and the turn goes on.
+"""
+
+import hashlib
+import json
+from typing import Any, Dict, Iterable, List, Optional
+
+from sqlalchemy.orm import Session
+
+from app.core.logging import get_logger
+from app.services import network_service
+from app.services.llm import drawing
+from common import models
+
+logger = get_logger(__name__)
+
+THUMBNAIL_NODES = 200
+THUMBNAIL_EDGES = 400
+
+# Calls that change what the canvas shows. Read-only `visualization_get_*`
+# calls change nothing, and the content hash drops them anyway.
+_DRAWING_LOCAL_TOOLS = frozenset({"apply_parameter_tuning", "view_restore"})
+
+
+def drew_something(calls: Iterable[Dict[str, Any]]) -> bool:
+    """Whether a turn's tool calls redrew the canvas."""
+    for call in calls:
+        if call.get("status") != "completed":
+            continue
+        name = call.get("name") or call.get("tool_name") or ""
+        if name.startswith("visualization_") or name in _DRAWING_LOCAL_TOOLS:
+            return True
+        if name == "node_update_label":
+            return True
+    return False
+
+
+def thumbnail(drawing_payload: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """A thinned copy of a drawing for a popup: largest nodes first.
+
+    Nodes are `[x, y, color, state]`, state 0 = shown, 1 = dimmed; hidden nodes
+    are not in the drawing at all. Edges are index pairs into `nodes`.
+    """
+    if not drawing.is_drawing(drawing_payload):
+        return None
+    nodes = [n for n in drawing_payload["nodes"] if "x" in n and "y" in n]
+    nodes.sort(key=lambda n: -(n.get("size") or 0))
+    kept = nodes[:THUMBNAIL_NODES]
+    index = {str(n["id"]): i for i, n in enumerate(kept)}
+    edges = []
+    for link in drawing_payload["links"]:
+        source = link.get("source")
+        target = link.get("target")
+        source = source.get("id") if isinstance(source, dict) else source
+        target = target.get("id") if isinstance(target, dict) else target
+        a, b = index.get(str(source)), index.get(str(target))
+        if a is not None and b is not None:
+            edges.append([a, b])
+            if len(edges) >= THUMBNAIL_EDGES:
+                break
+    return {
+        "nodes": [
+            [
+                round(float(n["x"]), 1),
+                round(float(n["y"]), 1),
+                n.get("color") or "#888888",
+                1 if (n.get("opacity") is not None and n["opacity"] < 0.5) else 0,
+            ]
+            for n in kept
+        ],
+        "edges": edges,
+        "total_nodes": len(drawing_payload["nodes"]),
+    }
+
+
+def _hash(snapshot: Dict[str, Any]) -> str:
+    return hashlib.sha256(
+        json.dumps(snapshot, sort_keys=True, default=str).encode()
+    ).hexdigest()
+
+
+def latest(db: Session, chat_id: int) -> Optional[models.ViewVersion]:
+    return (
+        db.query(models.ViewVersion)
+        .filter(models.ViewVersion.chat_id == chat_id)
+        .order_by(models.ViewVersion.number.desc())
+        .first()
+    )
+
+
+async def record(
+    db: Session,
+    chat_id: int,
+    source: str,
+    message_id: Optional[int] = None,
+    restored_from: Optional[int] = None,
+) -> Optional[models.ViewVersion]:
+    """Record what the chat shows now, unless it equals the latest version.
+
+    A reply that only repeated a restore (same content) takes over the
+    restore's version as its own, so the version still points at the reply.
+    """
+    try:
+        chat = db.get(models.Chat, chat_id)
+        if chat is None:
+            return None
+        snapshot = await network_service.view_snapshot(chat.network_id)
+        content_hash = _hash(snapshot)
+        previous = latest(db, chat_id)
+        if previous is not None and previous.content_hash == content_hash:
+            if message_id is not None and previous.message_id is None:
+                previous.message_id = message_id
+                db.commit()
+            return previous if source == "restore" else None
+        version = models.ViewVersion(
+            chat_id=chat_id,
+            network_id=chat.network_id,
+            message_id=message_id,
+            number=(previous.number + 1) if previous else 1,
+            source=source,
+            restored_from=restored_from,
+            snapshot=snapshot,
+            thumbnail=thumbnail(chat.visualization_state),
+            content_hash=content_hash,
+        )
+        db.add(version)
+        db.commit()
+        return version
+    except Exception:
+        db.rollback()
+        logger.exception(f"Recording a view version failed for chat {chat_id}")
+        return None
+
+
+def _summary(db: Session, version: models.ViewVersion) -> str:
+    """What produced the version, in tool names: the agent reads this."""
+    if version.source == "restore":
+        return f"restored version {version.restored_from}"
+    if version.source == "panel":
+        return "tuning panel applied"
+    if version.message_id is None:
+        return ""
+    names = [
+        name
+        for (name,) in db.query(models.ToolExecution.tool_name)
+        .filter(
+            models.ToolExecution.message_id == version.message_id,
+            models.ToolExecution.status == "completed",
+        )
+        .order_by(models.ToolExecution.id)
+        .all()
+        if name and not name.startswith(("skill_", "tool_search"))
+    ]
+    return ", ".join(dict.fromkeys(names))
+
+
+def describe(db: Session, version: models.ViewVersion) -> Dict[str, Any]:
+    snapshot = version.snapshot or {}
+    styles = snapshot.get("styles") or {}
+    network = db.get(models.Network, version.network_id)
+    return {
+        "number": version.number,
+        "message_id": version.message_id,
+        "source": version.source,
+        "restored_from": version.restored_from,
+        "network_id": version.network_id,
+        "network_name": network.name if network else None,
+        "layout": snapshot.get("layout_name"),
+        "styles": sorted(channel for channel, config in styles.items() if config),
+        "made_by": _summary(db, version),
+        "created_at": version.created_at.isoformat() if version.created_at else None,
+    }
+
+
+def list_versions(db: Session, chat_id: int) -> List[Dict[str, Any]]:
+    versions = (
+        db.query(models.ViewVersion)
+        .filter(models.ViewVersion.chat_id == chat_id)
+        .order_by(models.ViewVersion.number)
+        .all()
+    )
+    return [describe(db, v) for v in versions]
+
+
+def get(db: Session, chat_id: int, number: int) -> Optional[models.ViewVersion]:
+    return (
+        db.query(models.ViewVersion)
+        .filter(
+            models.ViewVersion.chat_id == chat_id,
+            models.ViewVersion.number == number,
+        )
+        .first()
+    )
+
+
+class RestoreError(Exception):
+    pass
+
+
+async def restore(
+    db: Session, chat_id: int, number: int
+) -> tuple[Dict[str, Any], Optional[models.ViewVersion]]:
+    """Show version `number` again. Returns the drawing and the new version.
+
+    Raises `RestoreError` when the version does not exist or the network
+    service fails; nothing is changed then except what that service wrote.
+    """
+    version = get(db, chat_id, number)
+    if version is None:
+        raise RestoreError(f"Version {number} does not exist in this chat.")
+    chat = db.get(models.Chat, chat_id)
+    try:
+        await network_service.restore_view_snapshot(
+            version.network_id, version.snapshot
+        )
+        payload = await drawing.fetch(version.network_id)
+    except network_service.NetworkPipelineError as exc:
+        raise RestoreError(str(exc)) from exc
+    chat.network_id = version.network_id
+    if drawing.is_drawing(payload):
+        chat.visualization_state = payload
+    db.commit()
+    new_version = await record(db, chat_id, "restore", restored_from=number)
+    return payload, new_version

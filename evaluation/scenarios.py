@@ -26,6 +26,10 @@ class Scenario:
     dataset: str
     prompts: tuple[str, ...]
     expected: str
+    # ADR 0058: the same goal asked by a beginner, an intermediate or an
+    # expert user; judged by the drawing check named in `judge`.
+    persona: str | None = None
+    judge: str | None = None
 
 
 KARATE = "sample_data/karate_club.graphml"
@@ -98,6 +102,70 @@ SCENARIOS = (
         "強調が実際に設定された後、全体のノード数を保って強調と薄表示を解除する。",
     ),
 )
+
+# ADR 0058: one goal, three ways of asking. Each persona variant must reach the
+# same drawing as the scenario it is judged by; how it got there (questions
+# asked, technical words in the reply) is recorded, not judged.
+PERSONA_PROMPTS = {
+    "degree": {
+        "beginner": "この中で人気者が誰なのか、ぱっと見て分かるようにしたいです。",
+        "intermediate": "つながりの多いノードを大きく表示してください。",
+        "expert": "degree centralityをnode sizeにマッピングしてください（面積比例）。",
+    },
+    "communities": {
+        "beginner": "仲の良いグループごとに分けて、"
+        "色で見分けられるようにしてください。",
+        "intermediate": "コミュニティを検出して色分けしてください。",
+        "expert": "Louvain法（resolution=1.0）でcommunity detectionし、"
+        "結果をcategoricalなnode colorに割り当ててください。",
+    },
+}
+PERSONAS = ("beginner", "intermediate", "expert")
+_BASE = {scenario.name: scenario for scenario in SCENARIOS}
+SCENARIOS = SCENARIOS + tuple(
+    Scenario(
+        f"{goal}-{persona}",
+        _BASE[goal].dataset,
+        (prompt,),
+        _BASE[goal].expected,
+        persona=persona,
+        judge=goal,
+    )
+    for goal, prompts in PERSONA_PROMPTS.items()
+    for persona, prompt in prompts.items()
+)
+
+# Words a beginner may not know. Counted in replies to persona scenarios to
+# see whether the agent explained or avoided them (ADR 0056); not a pass/fail.
+TECHNICAL_TERMS = (
+    "中心性",
+    "centrality",
+    "コミュニティ",
+    "community",
+    "モジュラリティ",
+    "modularity",
+    "Louvain",
+    "次数",
+    "degree",
+    "媒介",
+    "betweenness",
+    "resolution",
+    "ForceAtlas2",
+    "レイアウト",
+)
+
+
+def persona_metrics(response: str, tools: list[str]) -> dict[str, Any]:
+    """How the agent spoke and asked, for comparing personas (ADR 0058)."""
+    text = response or ""
+    return {
+        "questions_asked": sum(1 for tool in tools if tool == "ask_user"),
+        "tuning_panels": sum(1 for tool in tools if tool == "offer_parameter_tuning"),
+        "technical_terms": sorted(
+            {t for t in TECHNICAL_TERMS if t.lower() in text.lower()}
+        ),
+        "reply_characters": len(text),
+    }
 
 
 def fixture(path: Path) -> dict[str, Any]:
@@ -302,6 +370,7 @@ async def run(
             print(f"Starting {scenario.name}", flush=True)
             entry: dict[str, Any] = {
                 "name": scenario.name,
+                "persona": scenario.persona,
                 "steps": [],
                 "passed": False,
             }
@@ -335,7 +404,7 @@ async def run(
                 observation, _ = await bridge.send(session.session_id, prompt, True)
                 state = session.current_state
                 save(config.run_dir / f"{scenario.name}-{index + 1}-state.json", state)
-                check_name = scenario.name
+                check_name = scenario.judge or scenario.name
                 if len(scenario.prompts) > 1 and index == 0:
                     check_name = (
                         "club-setup" if scenario.name == "reset-color" else "focus"
@@ -371,6 +440,10 @@ async def run(
                     ],
                     "capture": observation["capture"],
                 }
+                if scenario.persona:
+                    step["persona_metrics"] = persona_metrics(
+                        observation["assistant_message"], observation["tools_called"]
+                    )
                 entry["steps"].append(step)
                 save(config.run_dir / "scenario-results.json", results)
                 print(f"{scenario.name}: {checks}; browser={browser}", flush=True)
@@ -479,8 +552,19 @@ def main() -> int:
         default="scenarios-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
     )
     parser.add_argument("--no-feedback", action="store_true")
+    parser.add_argument(
+        "--persona",
+        action="append",
+        choices=PERSONAS,
+        help="Run only the persona variants for these personas (ADR 0058).",
+    )
     args = parser.parse_args()
-    selected = [s for s in SCENARIOS if not args.case or s.name in args.case]
+    selected = [
+        s
+        for s in SCENARIOS
+        if (not args.case or s.name in args.case)
+        and (not args.persona or s.persona in args.persona)
+    ]
     config = replace(
         EvaluationConfig.from_env(),
         run_id=args.run_id,

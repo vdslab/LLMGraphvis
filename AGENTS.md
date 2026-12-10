@@ -26,8 +26,8 @@ Setup: `QUICKSTART.md`.
 | **AGENTS.md** (this file) | How to work here: where things live, how to add, run and test, invariants |
 | **`specification/`** (Japanese) | **Why**: decisions and rationale, contracts, diagrams of intent |
 
-A fact derivable from the code belongs in the code: endpoint tables, tool
-listings, DDL and counts went stale before.
+A fact derivable from the code belongs in the code (tables and counts here
+went stale).
 
 **New features are spec-driven**: a short ADR in `specification/4_Decisions/`
 (copy `0000-template.md`), then code, then the rationale folded into
@@ -115,7 +115,8 @@ Auto-discovered from `@mcp.tool()` functions in
 `networkx-api/app/mcp/tools/{domain}/`. Naming is `domain_verb`: `network_*`,
 `node_*`, `subgraph_*`, `analysis_*`, `layout_*`, `visualization_*`. Local tools
 in `backend/.../local_tools/`: `skill_load`, `tool_search`, `ask_user`,
-`offer_parameter_tuning`, `apply_parameter_tuning`.
+`offer_parameter_tuning`, `apply_parameter_tuning`,
+`view_list_versions`, `view_restore`.
 
 **To add a tool**: `@mcp.tool()` + `@handle_tool_errors`, listed in its
 package's `__init__` `__all__`; no schema is registered by hand. Run
@@ -145,8 +146,8 @@ Rationale: `specification/2_Technical_Details/3_NetworkXAPI.md`.
 - **Styles persist; setting cannot clear them.** `visualization_reset_style` is
   the only way back. The highlight is a style channel; the viewport is one-shot
   and never saved (ADR 0023).
-- **Focus is a view, not an extraction.** Highlight to look; extract only to
-  change the scope of analysis.
+- **Focus is a view, not an extraction.** Highlight or filter to
+  look; extract only to change the scope of analysis.
 - **Create, then show** (ADR 0053). `subgraph_*` never switches the view;
   only `visualization_switch_network` does, and analysis runs on what is shown.
 - **Results do not grow with the network** (ADR 0024): per-node/edge tools take
@@ -212,8 +213,8 @@ CI runs unit, PostgreSQL lock and browser tests; see `QUICKSTART.md`.
 
 - `mypy` reports pre-existing errors in `common/models.py` and the
   provider/history modules.
-- `test_agents_md_facts.py` needs the repo root and skips in Docker; run it on
-  the host after editing this file.
+- `test_agents_md_facts.py` skips in Docker; run it on the host after editing
+  this file.
 
 ## Secrets and local config
 

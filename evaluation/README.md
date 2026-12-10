@@ -32,6 +32,16 @@ drawing changes during this turn are recorded. The next scenario uses a fresh
 chat to avoid priming it with the feedback question. `--no-feedback` skips this
 additional model call.
 
+### Personas (ADR 0058)
+
+`degree` and `communities` also run as `-beginner`, `-intermediate` and `-expert`
+variants: the same goal in everyday words, in common terms, and in algorithm and
+parameter names. Each variant passes only by reaching the drawing of the base
+scenario. Each step also saves `persona_metrics`: questions asked, tuning panels
+offered, technical terms in the reply and reply length. Compare them across
+personas; they are not pass/fail. `--persona beginner` (repeatable) runs only
+those variants.
+
 The same operation is available as `ask_target_feedback` in the evaluation MCP.
 It refers only to the latest observed probe; reset that session before another
 probe. Evaluation notes by the evaluator remain in `record_analysis_friction`.

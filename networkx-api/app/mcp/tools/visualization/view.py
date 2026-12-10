@@ -10,7 +10,7 @@ from pydantic import Field
 from app.core.database import get_db_context
 from app.core.decorators import handle_tool_errors
 from app.core.mcp import mcp
-from app.logic import view_state, visualization_builder
+from app.logic import view_filter, view_state, visualization_builder
 from app.mcp.tools.params import NetworkId
 
 
@@ -107,6 +107,116 @@ def visualization_highlight(
                 "network again later, call visualization_set_viewport(target='all'); "
                 "visualization_reset_style does not touch the zoom."
             )
+        return visualization_builder.drawing_receipt(vis_data)
+
+
+@mcp.tool()
+@handle_tool_errors
+def visualization_set_filter(
+    network_id: NetworkId,
+    node_attribute: Annotated[
+        Optional[str],
+        Field(
+            description="Node attribute the node condition reads, e.g. 'degree', 'pagerank', 'louvain_community'. Nodes outside the condition are dimmed or hidden, with their edges. Omit for no node condition."
+        ),
+    ] = None,
+    node_min: Annotated[
+        Optional[float],
+        Field(
+            description="Keep nodes whose node_attribute is at least this. Raising it shows fewer nodes. Omit for no lower bound."
+        ),
+    ] = None,
+    node_max: Annotated[
+        Optional[float],
+        Field(
+            description="Keep nodes whose node_attribute is at most this. Lowering it shows fewer nodes. Omit for no upper bound."
+        ),
+    ] = None,
+    node_categories: Annotated[
+        Optional[List[str]],
+        Field(
+            description="For a categorical node_attribute: keep nodes whose value is one of these, e.g. ['3', '5'] for two communities."
+        ),
+    ] = None,
+    edge_attribute: Annotated[
+        Optional[str],
+        Field(
+            description="Numeric edge attribute the edge condition reads: 'weight' (the imported weight) or any numeric edge attribute from network_list_edge_attributes. Omit for no edge condition."
+        ),
+    ] = None,
+    edge_min: Annotated[
+        Optional[float],
+        Field(
+            description="Keep edges whose edge_attribute is at least this. Raising it removes weak edges and thins a hairball; nodes may be left with no edge (reported as isolated_nodes)."
+        ),
+    ] = None,
+    edge_max: Annotated[
+        Optional[float],
+        Field(
+            description="Keep edges whose edge_attribute is at most this. Omit for no upper bound."
+        ),
+    ] = None,
+    mode: Annotated[
+        Literal["dim", "hide"],
+        Field(
+            description="'dim' (default) draws filtered-out elements faintly, so what was removed stays in context. 'hide' does not draw them."
+        ),
+    ] = "dim",
+    isolated: Annotated[
+        Literal["keep", "dim", "hide"],
+        Field(
+            description="Nodes that pass the node condition but lose every edge to the edge condition. 'keep' (default) draws them normally, 'dim' draws them faintly, 'hide' does not draw them."
+        ),
+    ] = "keep",
+    dim_opacity: Annotated[
+        float,
+        Field(
+            ge=0,
+            le=1,
+            description="Opacity of dimmed elements: 0 is invisible, 1 does not dim at all.",
+        ),
+    ] = view_state.DEFAULT_DIM_OPACITY,
+) -> dict:
+    """
+    Shows only the nodes and edges whose attributes are in range, and dims or hides the rest.
+
+    A view, like visualization_highlight: the network, the layout and every
+    analysis stay on the whole network. Use it to look at a threshold before
+    deciding, e.g. "only nodes with degree 5 or more" or "drop edges with weight
+    under 0.3". To make the result a network of its own (so later analysis runs
+    on it), call the extraction calls listed in `extract_with`, then
+    visualization_switch_network to show it.
+
+    One node condition and one edge condition at most; a new call replaces the
+    whole filter. The filter is a saved channel separate from the highlight,
+    so both can be on at once. Remove it with
+    `visualization_reset_style(targets=['filter'])`.
+
+    Returns:
+        dict: A summary of the re-rendered drawing; `legend.filter` reports how many
+        nodes and edges pass and how many nodes the edge condition left isolated,
+        and `extract_with` lists the extraction calls that keep the same elements.
+    """
+    with get_db_context() as db:
+        config = view_filter.resolve_filter(
+            network_id,
+            db,
+            node_attribute=node_attribute,
+            node_min=node_min,
+            node_max=node_max,
+            node_categories=node_categories,
+            edge_attribute=edge_attribute,
+            edge_min=edge_min,
+            edge_max=edge_max,
+            mode=mode,
+            isolated=isolated,
+            dim_opacity=dim_opacity,
+        )
+        vis_data = visualization_builder.build_visualization(
+            db, network_id, filter_config=config, with_quality=True
+        )
+        vis_data["network_id"] = network_id
+        vis_data["extract_with"] = view_filter.extraction_calls(network_id, config)
         return visualization_builder.drawing_receipt(vis_data)
 
 

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core import database
 from app.core.logging import get_logger
 from app.services import llm as llm_service
+from app.services import view_versions
 from app.services.llm import emitters, service, titles
 from app.services.llm import usage as llm_usage
 from app.services.llm.providers.types import UsageData
@@ -236,6 +237,11 @@ async def handle_process_background(
                 model_name,
             )
             logger.info(f"Saved assistant message for chat_id={chat_id}")
+            if view_versions.drew_something(
+                call for _, call in _tool_calls(execution_log)
+            ):
+                # Never raises: a lost version must not fail the stored reply.
+                await view_versions.record(db, chat_id, "turn", message_id=message_id)
         except Exception as e:
             # A background task has no caller to raise to: the user is told,
             # and the failure is kept in the chat.

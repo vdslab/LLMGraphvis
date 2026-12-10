@@ -416,8 +416,11 @@
   "preserve_layout"
  ],
  "subgraph_edge_backbone": [
+  "attribute",
   "description",
+  "isolated",
   "k",
+  "max_weight",
   "method",
   "min_weight",
   "network_id"
@@ -513,6 +516,19 @@
   "transform",
   "value_max",
   "value_min"
+ ],
+ "visualization_set_filter": [
+  "dim_opacity",
+  "edge_attribute",
+  "edge_max",
+  "edge_min",
+  "isolated",
+  "mode",
+  "network_id",
+  "node_attribute",
+  "node_categories",
+  "node_max",
+  "node_min"
  ],
  "visualization_set_node_color": [
   "attribute",

@@ -9,6 +9,8 @@ from app.logic.layout_quality import evaluate as evaluate_layout
 from app.logic.layout_quality import normalize_like_renderer
 from app.logic.style_service import StyleService
 from app.logic.utils.node_ids import db_ids_by_node_id, node_ids_by_db_id
+from app.logic.view_filter import ViewFilter
+from app.logic.view_filter import required_attributes as filter_attributes
 from app.logic.view_state import Highlight, label_flags
 from common import models
 
@@ -41,6 +43,7 @@ class VisualizationBuilder:
         custom_node_colors: Optional[List[Dict]] = None,
         node_label_config: Optional[Dict] = None,
         highlight_config: Optional[Dict] = None,
+        filter_config: Optional[Dict] = None,
     ):
         self.network_id = network_id
         self.db = db
@@ -56,6 +59,8 @@ class VisualizationBuilder:
         self.node_label_config = node_label_config
         self.highlight_config = highlight_config
         self.highlight = Highlight(None, directed=False)
+        self.filter_config = filter_config
+        self.view_filter = ViewFilter(None)
 
         self.network: Optional[models.Network] = None
         self.global_node_attr_map: Dict = {}
@@ -95,6 +100,7 @@ class VisualizationBuilder:
         self.highlight = Highlight(
             self.highlight_config, directed=bool(self.network.is_directed)
         )
+        self.view_filter = ViewFilter(self.filter_config)
 
         if self.layout_name is None:
             self.layout_name = self.network.last_layout_name or DEFAULT_LAYOUT
@@ -120,6 +126,9 @@ class VisualizationBuilder:
         required_edge_attrs = StyleService.collect_required_attributes(
             [self.edge_width_config, self.edge_color_config]
         )
+        filter_node_attrs, filter_edge_attrs = filter_attributes(self.filter_config)
+        global_node_attrs |= filter_node_attrs
+        required_edge_attrs |= filter_edge_attrs
 
         focus_node_attrs = set()
         if self.focus_config:
@@ -213,6 +222,7 @@ class VisualizationBuilder:
     # --- Step 4: the rows, the legend, and the saved state ---
 
     def build(self) -> Dict[str, Any]:
+        self._evaluate_filter()
         vis_nodes = self._build_vis_nodes()
         vis_edges = self._build_vis_edges(vis_nodes)
         label_style = self._apply_labels(vis_nodes, vis_edges)
@@ -233,6 +243,8 @@ class VisualizationBuilder:
         )
         if self.highlight.active:
             legend["highlight"] = self.highlight.summary(vis_nodes, vis_edges)
+        if self.view_filter.active:
+            legend["filter"] = self.view_filter.summary()
 
         vis_data = {"nodes": vis_nodes, "links": vis_edges, "legend": legend}
         if label_style:
@@ -262,6 +274,30 @@ class VisualizationBuilder:
             and self.context_config.get("visible") is False
         )
 
+    def _evaluate_filter(self):
+        """Resolve which elements pass the filter channel (ADR 0054)."""
+        if not self.view_filter.active:
+            return
+        rows = (
+            self.db.query(
+                models.Edge.id, models.Edge.source_node_id, models.Edge.target_node_id
+            )
+            .filter(models.Edge.network_id == self.network_id)
+            .all()
+        )
+        self.view_filter.evaluate(
+            self.node_ids.keys(),
+            rows,
+            (self.global_node_attr_map, self.global_node_values),
+            (self.edge_attr_map, self.edge_values),
+        )
+
+    def _apply_filter(self, state: str, opacity: float) -> float:
+        """Opacity after the filter channel; 'hide' is handled by the caller."""
+        if state == "dim":
+            return min(opacity, self.view_filter.dim_opacity)
+        return opacity
+
     def _apply_highlight(self, highlighted: bool, color: str, opacity: float):
         """The colour and opacity after the highlight channel (ADR 0023)."""
         if highlighted:
@@ -278,6 +314,9 @@ class VisualizationBuilder:
             n
             for n in nodes
             if not self._context_hidden(n.node_id in self.focus_node_map)
+            and not (
+                self.view_filter.active and self.view_filter.node_state(n.id) == "hide"
+            )
         ]
         # Smart defaults follow what is drawn, not what is stored.
         smart_defaults = calculate_smart_node_size(len(visible_nodes))
@@ -311,6 +350,9 @@ class VisualizationBuilder:
                     size, color, opacity = self._context_style(
                         size, color, smart_defaults
                     )
+
+            if self.view_filter.active:
+                opacity = self._apply_filter(self.view_filter.node_state(n.id), opacity)
 
             highlighted = False
             if self.highlight.active:
@@ -444,6 +486,12 @@ class VisualizationBuilder:
                 if self.context_config.get("color"):
                     color = self.context_config["color"]
 
+            if self.view_filter.active:
+                filter_state = self.view_filter.edge_state(e.id)
+                if filter_state == "hide":
+                    continue
+                opacity = self._apply_filter(filter_state, opacity)
+
             highlighted = False
             if self.highlight.active:
                 highlighted = self.highlight.edge(source, target)
@@ -525,6 +573,7 @@ def build_visualization(
     custom_node_colors: Optional[list] = None,
     with_quality: bool = False,
     highlight_config: Optional[dict] = None,
+    filter_config: Optional[dict] = None,
 ) -> Dict[str, Any]:
     """Draw the network with the given configs over the saved ones, and save them.
 
@@ -544,6 +593,7 @@ def build_visualization(
         node_label_config=_as_dict(node_label_config),
         custom_node_colors=custom_node_colors,
         highlight_config=highlight_config,
+        filter_config=filter_config,
     )
     builder.validate_and_prepare()
     builder.fetch_data()

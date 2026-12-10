@@ -4,6 +4,7 @@ import { getInputRequest } from '../../services/api';
 import { useChatStore } from '../../stores/chatStore';
 import { useLiveInteraction } from '../../hooks/useLiveInteraction';
 import { looksJapanese } from '../../utils/chatInteraction';
+import LayoutPreview from './LayoutPreview';
 
 /** Chrome the model does not write, in the two languages it writes questions in.
  *  The backend sends question, labels and options in the conversation language
@@ -155,14 +156,20 @@ export default function InputRequest({ request }) {
             }
 
             if (field.kind === 'select') {
+              const previews = field.preview_layouts ?? null;
               return (
                 <fieldset key={field.id} className="input-request__choices" role="radiogroup" aria-label={field.label}>
                   <legend className="input-request__legend">{field.label}</legend>
-                  <div className="input-request__card-list">
+                  <div className={clsx('input-request__card-list', previews && 'input-request__card-list--previews')}>
                     {field.options.map((option) => {
                       const isSelected = value === option;
+                      const layout = previews?.[option];
                       return (
-                        <label key={option} className={clsx('input-request__choice-card', isSelected && 'is-selected')}>
+                        <label key={option} className={clsx('input-request__choice-card', isSelected && 'is-selected', layout && 'has-preview')}>
+                          {layout && (
+                            <LayoutPreview chatId={current.chat_id} networkId={current.network_id}
+                              layout={layout} label={option} />
+                          )}
                           <input
                             type="radio"
                             name={id}

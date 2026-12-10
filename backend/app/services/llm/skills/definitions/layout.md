@@ -1,8 +1,8 @@
 ---
 name: layout
 description: Placing nodes — choosing a layout algorithm, reading how readable the drawn layout is (`layout_quality`), and improving it. Load this whenever node positions are the subject, then load the skill for the algorithm in use.
-triggers: [layout, レイアウト, おまかせ, お任せ, 自分で調整, このままでよい, auto-tune, tune it for me, 配置, spread, 広げ, 離し, 密, tight, 詰ま, 重な, overlap, 見づら, 見にく, 読みにく, ごちゃ, clutter, 綺麗, きれい, 整え, position, 座標, force, ばね, spring, forceatlas, circular, 円, 円形, kamada, spectral, spiral, tree, 木, 階層, seed, 再現, weight, 重み, quality, 品質]
-related_tools: [subgraph_edge_backbone, layout_profile, layout_suggest_parameters, visualization_generate, visualization_get_state, layout_forceatlas2, layout_spring, layout_arf, layout_kamada_kawai, layout_spectral, layout_circular, layout_shell, layout_spiral, layout_random, layout_bipartite, layout_multipartite, layout_planar, layout_bfs, offer_parameter_tuning, apply_parameter_tuning]
+triggers: [layout, レイアウト, レイアウトを変, 見た目を変, compare layouts, おまかせ, お任せ, 自分で調整, このままでよい, auto-tune, tune it for me, 配置, spread, 広げ, 離し, 密, tight, 詰ま, 重な, overlap, 見づら, 見にく, 読みにく, ごちゃ, clutter, 綺麗, きれい, 整え, position, 座標, force, ばね, spring, forceatlas, circular, 円, 円形, kamada, spectral, spiral, tree, 木, 階層, seed, 再現, weight, 重み, quality, 品質]
+related_tools: [subgraph_edge_backbone, layout_profile, layout_suggest_parameters, visualization_generate, visualization_get_state, layout_forceatlas2, layout_spring, layout_arf, layout_kamada_kawai, layout_spectral, layout_circular, layout_shell, layout_spiral, layout_random, layout_bipartite, layout_multipartite, layout_planar, layout_bfs, offer_parameter_tuning, apply_parameter_tuning, ask_user]
 ---
 
 ## Two-Step Invariant
@@ -20,6 +20,10 @@ Never state a default, a range or a threshold from memory. Read them from tool o
 ## Choosing an Algorithm
 
 When the user has not named one, call `layout_profile` and take the first `recommended` layout that serves the user's goal. Do not use a layout listed as `unsuitable` without saying why it may fail. The profile's reasons are phrased to be relayed.
+
+## Offering a Choice of Algorithms
+
+When the user wants to compare layouts, asks which to use, or wants a different look without naming one, let them choose by eye: take two to four `recommended` layouts from `layout_profile` (the current one may be among them) and call `ask_user` with one select field whose `preview_layouts` maps each option to its layout name (`forceatlas2`, `circular`, ...). The card shows a small preview of each on this network; nothing is drawn yet. Write each option as what the user would see ("groups pulled together", "a ring"), not as the algorithm name alone. When the answer arrives, run the chosen `layout_<algorithm>` and `visualization_generate`.
 
 ## Reading `layout_quality`
 

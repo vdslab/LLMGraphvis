@@ -31,6 +31,7 @@ erDiagram
         JSON last_edge_color_config "nullable"
         JSON last_node_label_config "nullable"
         JSON last_highlight_config "nullable"
+        JSON last_filter_config "nullable"
         INTEGER parent_network_id FK "nullable"
     }
     nodes {
@@ -222,6 +223,9 @@ erDiagram
     networks ||--o{ analysis_inputs : "network_id"
     chats ||--o{ parameter_tunings : "chat_id"
     networks ||--o{ parameter_tunings : "network_id"
+    chats ||--o{ view_versions : "chat_id"
+    networks ||--o{ view_versions : "network_id"
+    chat_messages |o--o{ view_versions : "message_id"
     analysis_inputs {
         STRING id PK
         INTEGER chat_id FK
@@ -248,6 +252,19 @@ erDiagram
         DATETIME last_applied_at "nullable"
         DATETIME reported_at "nullable"
         DATETIME confirmed_at "nullable"
+        DATETIME created_at "nullable"
+    }
+    view_versions {
+        INTEGER id PK
+        INTEGER chat_id FK, UK "unique(chat_id, number)"
+        INTEGER network_id FK
+        INTEGER message_id FK "nullable"
+        INTEGER number UK "unique(chat_id, number)"
+        STRING source
+        INTEGER restored_from "nullable"
+        JSON snapshot
+        JSON thumbnail "nullable"
+        STRING content_hash
         DATETIME created_at "nullable"
     }
 ```

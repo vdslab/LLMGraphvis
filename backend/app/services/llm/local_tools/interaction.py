@@ -31,12 +31,14 @@ ASK_USER_DESCRIPTION = (
 
 OFFER_TUNING_DESCRIPTION = (
     "Attach a compact tuning panel to a result whose look depends strongly on a few parameters "
-    "(community resolution, force-layout spread, size ranges). The panel is for users fluent in "
-    "visualization: it shows the real parameter names, ranges and tool descriptions, and re-runs the "
-    "pipeline without you when they press Apply. Words remain the main way to tune.\n\n"
+    "(community resolution, force-layout spread, size ranges, a filter threshold). The panel is for "
+    "every user: each row shows your plain `label` as its title with the real parameter name beside it, "
+    "the range and your explanation, and it re-runs the pipeline without you when they press Apply. "
+    "Words remain the main way to tune.\n\n"
     "1. Run first: every tool in `tools` must already have succeeded on the current view (this or an "
     "earlier turn); its latest arguments are reused, so list only names.\n"
-    "2. Pick 1-4 fields that matter most for this data, give each a range worth exploring, "
+    "2. Pick 1-4 fields that matter most for this data, give each a plain-language `label`, a range "
+    "worth exploring, "
     "`low_label`/`high_label` in the conversation language, and a `suggested` value with a one-sentence "
     "`rationale` when you have a data-grounded recommendation. Suggestions are shown, not applied: if you "
     "are confident a value is better, run the tool with it before offering the panel.\n"

@@ -8,6 +8,8 @@ import { formatValue, sameValues, snap } from '../../utils/parameterTuning';
 import { tuningStringsFor } from './tuningStrings';
 import TuningField from './TuningField';
 
+const FILTER_TOOL = 'visualization_set_filter';
+
 const TuningHeader = ({ tuning }) => (
   <header className="parameter-tuning__header">
     <SlidersHorizontal size={14} aria-hidden className="parameter-tuning__icon" />
@@ -37,7 +39,7 @@ const TuningHistory = ({ history, text }) => (
 );
 
 /**
- * An expert tuning panel attached to a result (ADR 0016).
+ * A tuning panel attached to a result (ADR 0016, 0056).
  *
  * Words in the chat stay the main way to tune; this panel re-runs the pipeline
  * directly and follows changes the agent made, because both update one server
@@ -93,13 +95,15 @@ export default function ParameterTuning({ tuning }) {
     }
   };
 
-  const confirm = async () => {
+  const confirm = async (message = text.confirm) => {
     setBusy('confirm');
     setError('');
-    const accepted = await sendMessage(text.confirm, { parameter_tuning_id: tuning.id });
+    const accepted = await sendMessage(message, { parameter_tuning_id: tuning.id });
     if (accepted) setCurrent((old) => ({ ...old, status: 'confirmed' }));
     setBusy(null);
   };
+  // ADR 0055: a filter panel can turn what it shows into a network of its own.
+  const filters = (current.steps ?? []).some((step) => step.tool === FILTER_TOOL);
 
   const update = (field, raw) => setDraft((old) => ({
     ...old, [field.id]: field.kind === 'select' ? raw : snap(raw, field),
@@ -162,9 +166,16 @@ export default function ParameterTuning({ tuning }) {
           </button>
           <button type="button" className="parameter-tuning__btn parameter-tuning__btn--tonal"
             disabled={dirtyCount > 0} title={dirtyCount ? text.confirmHint : undefined}
-            onClick={confirm}>
+            onClick={() => confirm()}>
             {text.confirm}
           </button>
+          {filters && (
+            <button type="button" className="parameter-tuning__btn parameter-tuning__btn--tonal"
+              disabled={dirtyCount > 0} title={dirtyCount ? text.confirmHint : text.extractHint}
+              onClick={() => confirm(text.extractRequest)}>
+              {text.extract}
+            </button>
+          )}
         </div>
       </fieldset>
 

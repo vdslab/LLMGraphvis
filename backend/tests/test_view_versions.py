@@ -1,0 +1,121 @@
+"""Recording and restoring the displays a chat showed (ADR 0028)."""
+
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from test_parameter_tuning import chat  # noqa: F401
+
+from app.services import view_versions
+from app.services.llm import local_tools
+from app.services.llm.local_tools import LocalToolContext
+from common import models
+
+DRAWING = {
+    "nodes": [
+        {"id": "a", "x": 1, "y": 2, "size": 5, "color": "#111111", "opacity": 1},
+        {"id": "b", "x": 3, "y": 4, "size": 9, "color": "#222222", "opacity": 0.2},
+    ],
+    "links": [{"source": "a", "target": "b"}],
+}
+
+
+def _snapshot(color=None):
+    return {
+        "network_id": 1,
+        "layout_name": "spring",
+        "styles": {"node_color": color},
+        "positions": {"a": [1, 2]},
+        "layout_cache": None,
+    }
+
+
+def test_drew_something_only_for_completed_drawing_calls():
+    assert view_versions.drew_something(
+        [{"name": "visualization_set_node_color", "status": "completed"}]
+    )
+    assert view_versions.drew_something(
+        [{"name": "view_restore", "status": "completed"}]
+    )
+    assert not view_versions.drew_something(
+        [
+            {"name": "layout_spring", "status": "completed"},
+            {"name": "visualization_generate", "status": "failed"},
+        ]
+    )
+
+
+def test_thumbnail_keeps_largest_nodes_colors_and_dimmed_state(monkeypatch):
+    monkeypatch.setattr(view_versions, "THUMBNAIL_NODES", 1)
+    thumb = view_versions.thumbnail(DRAWING)
+    assert thumb["nodes"] == [[3.0, 4.0, "#222222", 1]]
+    assert thumb["edges"] == [] and thumb["total_nodes"] == 2
+    assert view_versions.thumbnail(None) is None
+
+
+@pytest.mark.asyncio
+async def test_record_numbers_versions_and_skips_unchanged_displays(db, chat):  # noqa: F811
+    chat.visualization_state = DRAWING
+    db.commit()
+    snapshots = [_snapshot(), _snapshot(), _snapshot({"attribute": "group"})]
+    with patch.object(
+        view_versions.network_service, "view_snapshot", AsyncMock(side_effect=snapshots)
+    ):
+        first = await view_versions.record(db, chat.id, "turn")
+        same = await view_versions.record(db, chat.id, "turn")
+        second = await view_versions.record(db, chat.id, "panel")
+
+    assert first.number == 1 and same is None and second.number == 2
+    assert first.thumbnail["total_nodes"] == 2
+    listed = view_versions.list_versions(db, chat.id)
+    assert [v["number"] for v in listed] == [1, 2]
+    assert listed[1]["styles"] == ["node_color"] and listed[1]["made_by"] == (
+        "tuning panel applied"
+    )
+
+
+@pytest.mark.asyncio
+async def test_record_failure_is_logged_not_raised(db, chat):  # noqa: F811
+    failing = AsyncMock(
+        side_effect=view_versions.network_service.NetworkPipelineError("x")
+    )
+    with patch.object(view_versions.network_service, "view_snapshot", failing):
+        assert await view_versions.record(db, chat.id, "turn") is None
+
+
+@pytest.mark.asyncio
+async def test_restore_tool_writes_back_draws_and_records_a_new_version(db, chat):  # noqa: F811
+    with patch.object(
+        view_versions.network_service,
+        "view_snapshot",
+        AsyncMock(
+            side_effect=[_snapshot(), _snapshot({"attribute": "g"}), _snapshot()]
+        ),
+    ):
+        await view_versions.record(db, chat.id, "turn")
+        await view_versions.record(db, chat.id, "turn")
+        restore = AsyncMock(return_value={"nodes": 1})
+        queue = AsyncMock()
+        with (
+            patch.object(
+                view_versions.network_service, "restore_view_snapshot", restore
+            ),
+            patch.object(
+                view_versions.drawing, "fetch", AsyncMock(return_value=DRAWING)
+            ),
+            patch(
+                "app.services.llm.emitters.emit_render_update", AsyncMock()
+            ) as emitted,
+        ):
+            ctx = LocalToolContext(chat_id=chat.id, db=db, turn_state={}, queue=queue)
+            result = await local_tools.execute_local_tool(
+                "view_restore", {"version": 1}, ctx
+            )
+
+    assert result["restored"] == 1 and result["current"] == 3
+    restore.assert_awaited_once_with(chat.network_id, _snapshot())
+    emitted.assert_awaited_once()
+    newest = view_versions.latest(db, chat.id)
+    assert newest.source == "restore" and newest.restored_from == 1
+    assert db.get(models.Chat, chat.id).visualization_state == DRAWING
+    missing = await local_tools.execute_local_tool("view_restore", {"version": 9}, ctx)
+    assert "does not exist" in missing["error"]

@@ -116,6 +116,36 @@ async def calculate_initial_layout(network_id: int) -> str:
     return response["layout"]
 
 
+PREVIEW_TIMEOUT_SECONDS = 30.0
+
+
+async def layout_preview(network_id: int, layout: str) -> dict:
+    """Thumbnail positions of one layout, saved nowhere (ADR 0055)."""
+    return await _call(
+        "GET",
+        f"/api/v1/networks/{network_id}/layout-preview",
+        PREVIEW_TIMEOUT_SECONDS,
+        params={"layout": layout},
+    )
+
+
+async def view_snapshot(network_id: int) -> dict:
+    """The network's display state: styles, layout and coordinates (ADR 0028)."""
+    return await _call(
+        "GET", f"/api/v1/networks/{network_id}/view-snapshot", PREVIEW_TIMEOUT_SECONDS
+    )
+
+
+async def restore_view_snapshot(network_id: int, snapshot: dict) -> dict:
+    """Write a recorded display state back; nothing is drawn (ADR 0028)."""
+    return await _call(
+        "POST",
+        f"/api/v1/networks/{network_id}/view-snapshot",
+        PREVIEW_TIMEOUT_SECONDS,
+        json=snapshot,
+    )
+
+
 async def build_visualization(network_id: int, with_quality: bool = True) -> dict:
     """The network as drawn from its saved style, node and link rows included.
 

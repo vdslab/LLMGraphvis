@@ -138,6 +138,18 @@ export const loadSampleNetwork = (chatId, sampleId) =>
 export const getInputRequest = (chatId, requestId) =>
   api.get(`/chat/${chatId}/inputs/${requestId}`);
 
+// Thumbnail positions of one layout on the chat's network; nothing is saved (ADR 0055)
+export const getLayoutPreview = (chatId, layout) =>
+  api.get(`/chat/${chatId}/layout-preview`, { params: { layout } });
+
+export const listViewVersions = (chatId) => api.get(`/chat/${chatId}/view-versions`);
+
+export const getViewVersionThumbnail = (chatId, number) =>
+  api.get(`/chat/${chatId}/view-versions/${number}/thumbnail`);
+
+export const restoreViewVersion = (chatId, number) =>
+  api.post(`/chat/${chatId}/view-versions/${number}/restore`);
+
 export const getParameterTuning = (chatId, tuningId) =>
   api.get(`/chat/${chatId}/tunings/${tuningId}`);
 

@@ -9,6 +9,9 @@ const STRINGS = {
     suggest: 'Set suggested',
     reset: 'Reset to initial',
     confirm: 'Use these values',
+    extract: 'Extract and show',
+    extractHint: 'Make a network of just what the filter shows, and switch to it.',
+    extractRequest: 'Extract what this filter shows as a new network and show it.',
     confirmHint: 'Apply your changes before confirming.',
     unapplied: 'not applied',
     current: 'current',
@@ -31,6 +34,9 @@ const STRINGS = {
     suggest: '推奨値にセット',
     reset: '初期値に戻す',
     confirm: 'この値で決定',
+    extract: 'この条件で抽出して表示',
+    extractHint: 'フィルターで見えている部分だけのネットワークを作り、表示を切り替えます。',
+    extractRequest: 'このフィルターで見えている部分を新しいネットワークとして抽出して表示して。',
     confirmHint: '変更を適用してから決定してください。',
     unapplied: '未適用',
     current: '現在',
@@ -53,6 +59,6 @@ const STRINGS = {
 export const tuningStringsFor = (tuning) => (
   looksJapanese([
     tuning.question,
-    ...(tuning.fields ?? []).flatMap((f) => [f.rationale, f.low_label, f.high_label]),
+    ...(tuning.fields ?? []).flatMap((f) => [f.label, f.rationale, f.low_label, f.high_label]),
   ].filter(Boolean).join(' ')) ? STRINGS.ja : STRINGS.en
 );
