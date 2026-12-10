@@ -26,7 +26,7 @@
 | [0017](./0017-layout-quality-metrics.md) | レイアウトは描画結果を数値で評価し、パラメーターの数値はコードだけが持つ | 採用 |
 | [0018](./0018-layout-tuning-choice.md) | レイアウトを描いた直後に、調整の進め方を3択で尋ねる | 採用 |
 | [0019](./0019-layout-readability-in-the-canvas.md) | 描画した配置の読みやすさをキャンバスから確認できるようにする | 採用 |
-| [0020](./0020-conversation-and-interaction-tabs.md) | 会話と操作 UI をチャット欄の中で切り替える | 採用 |
+| [0020](./0020-conversation-and-interaction-tabs.md) | 会話と操作 UI をチャット欄の中で切り替える | 置換（→ 0061） |
 | [0021](./0021-analysis-operation-feedback.md) | 分析操作ごとの分かりにくさを記録し、次の会話に反映する | 廃止（[0022](./0022-evaluator-friction-journal.md) に置き換え） |
 | [0022](./0022-evaluator-friction-journal.md) | 評価役AIが分析操作の分かりにくさを記録する | 採用 |
 | [0023](./0023-view-navigation-and-labels.md) | 表示範囲・強調・ラベルをエージェントが操作できるチャネルにする | 採用 |
@@ -67,3 +67,4 @@
 | [0058](./0058-persona-evaluation.md) | 同じ到達条件を、初心者・中級者・上級者の言い回しで評価する | 採用 |
 | [0059](./0059-optional-gpu-backend.md) | GPU は任意の高速化とし、無い環境でも同じ結果で動かす（設計のみ） | 提案 |
 | [0060](./0060-tool-description-tooltip.md) | チャットのツール名にホバーすると、そのツールの説明の要約を出す | 採用 |
+| [0061](./0061-interaction-ui-inline-in-conversation.md) | 操作 UI を会話の流れの中に出す（タブをやめる） | 採用 |

@@ -1,6 +1,6 @@
 # 0020. 会話と操作 UI をチャット欄の中で切り替える
 
-- **状態**: 採用
+- **状態**: 置換（→ [0061](./0061-interaction-ui-inline-in-conversation.md)）
 - **日付**: 2026-09-25
 - **関連**: [0004](./0004-conversation-inputs.md)（入力要求）、[0016](./0016-parameter-tuning.md)（調整パネル）
 
