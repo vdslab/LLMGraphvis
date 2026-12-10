@@ -30,8 +30,18 @@ const TuningField = ({ id, field, value, current, suggested, dirty, text, onChan
   return (
     <div className={clsx('parameter-tuning__field', dirty && 'is-dirty')}>
       <div className="parameter-tuning__field-head">
-        <label htmlFor={id} className="parameter-tuning__argument">{field.argument}</label>
-        <span className="parameter-tuning__tool">{field.tool}</span>
+        {field.label ? (
+          <>
+            <label htmlFor={id} className="parameter-tuning__label">{field.label}</label>
+            <code className="parameter-tuning__argument parameter-tuning__argument--minor"
+              title={field.tool}>{field.argument}</code>
+          </>
+        ) : (
+          <>
+            <label htmlFor={id} className="parameter-tuning__argument">{field.argument}</label>
+            <span className="parameter-tuning__tool">{field.tool}</span>
+          </>
+        )}
         {dirty && <span className="parameter-tuning__badge">{text.unapplied}</span>}
       </div>
       {field.description && (
@@ -55,7 +65,7 @@ const TuningField = ({ id, field, value, current, suggested, dirty, text, onChan
           )}
           <input
             id={isSlider ? undefined : id}
-            aria-label={isSlider ? text.valueOf(field.argument) : undefined}
+            aria-label={isSlider ? text.valueOf(field.label ?? field.argument) : undefined}
             type="number" className="parameter-tuning__number"
             min={field.minimum ?? undefined} max={field.maximum ?? undefined}
             step={field.step ?? 'any'} value={value ?? ''}

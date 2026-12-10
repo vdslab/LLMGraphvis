@@ -305,6 +305,28 @@ def get_analysis_input(
     return inputs.serialize_request(request, chat.network_id)
 
 
+@router.get("/{chat_id}/layout-preview")
+async def get_layout_preview(
+    chat_id: int,
+    layout: str,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(database.get_db),
+):
+    """Thumbnail of one layout of the chat's current network (ADR 0055).
+
+    Drawn beside a layout choice; nothing is saved and the view is unchanged.
+    """
+    chat = verify_chat_ownership(chat_id, current_user.id, db)
+    network_id = chat.network_id
+    db.commit()  # end the read transaction before the await (ADR 0038)
+    if network_id is None:
+        raise HTTPException(status_code=404, detail="This chat has no network yet")
+    try:
+        return await network_service.layout_preview(network_id, layout)
+    except network_service.NetworkPipelineError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @router.get("/{chat_id}/tunings/{tuning_id}")
 def get_parameter_tuning(
     chat_id: int,

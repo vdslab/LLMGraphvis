@@ -46,6 +46,16 @@ class InputField(BaseModel):
     minimum: float | None = Field(default=None, allow_inf_nan=False)
     maximum: float | None = Field(default=None, allow_inf_nan=False)
     step: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    preview_layouts: dict[str, str] | None = Field(
+        default=None,
+        description=(
+            "select only, when the options are alternative layouts: maps each option "
+            "to the layout it would draw (a layout_* tool name without the prefix, "
+            "e.g. 'forceatlas2', 'circular', 'kamada_kawai'), so the card shows a "
+            "small preview of each on the current network. Nothing is drawn until "
+            "the user answers; then run the chosen layout_* tool."
+        ),
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -85,6 +95,24 @@ class InputField(BaseModel):
                 value is not None for value in (self.minimum, self.maximum, self.step)
             ):
                 raise ValueError("Only numeric controls accept bounds/step")
+        if self.preview_layouts:
+            if self.kind != "select":
+                raise ValueError("preview_layouts needs kind='select'")
+            unknown = set(self.preview_layouts) - set(self.options)
+            if unknown:
+                raise ValueError(
+                    "preview_layouts keys must be options; not options: "
+                    f"{sorted(unknown)}"
+                )
+            for name in self.preview_layouts.values():
+                if not re.fullmatch(
+                    r"[a-z][a-z0-9_]{0,39}", name.removeprefix("layout_")
+                ):
+                    raise ValueError(f"preview_layouts: '{name}' is not a layout name")
+            self.preview_layouts = {
+                option: name.removeprefix("layout_")
+                for option, name in self.preview_layouts.items()
+            }
         return self
 
     def _valid_other(self, value):

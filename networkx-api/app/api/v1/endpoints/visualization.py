@@ -32,3 +32,20 @@ def build_visualization(
         raise HTTPException(status_code=422, detail=str(e))
     vis_data["network_id"] = network_id
     return vis_data
+
+
+@router.get("/{network_id}/layout-preview")
+def layout_preview(network_id: int, layout: str, db: Session = Depends(get_db)):
+    """Thumbnail positions of one layout, saved nowhere (ADR 0055).
+
+    The chat panel draws these beside a layout choice; choosing one runs the
+    real `layout_*` tool.
+    """
+    from app.logic.layout_preview import preview_layout
+
+    if db.get(models.Network, network_id) is None:
+        raise HTTPException(status_code=404, detail=f"Network {network_id} not found")
+    try:
+        return preview_layout(network_id, layout, db)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))

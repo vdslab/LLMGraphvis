@@ -832,6 +832,51 @@
   gap: 8px;
 }
 
+/* ADR 0055: alternative layouts as small previews, two to a row. */
+.input-request__card-list--previews {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.input-request__card-list--previews .input-request__other-wrapper {
+  grid-column: 1 / -1;
+}
+
+.input-request__choice-card.has-preview {
+  flex-wrap: wrap;
+  padding: 8px 10px 10px;
+  gap: 8px;
+}
+
+.layout-preview {
+  flex-basis: 100%;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 120 / 84;
+  border-radius: var(--md-sys-shape-sm);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.layout-preview__loading {
+  fill: var(--md-sys-color-surface-container);
+  animation: layout-preview-pulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes layout-preview-pulse {
+  from { opacity: 0.5; }
+  to { opacity: 1; }
+}
+
+.layout-preview__edges line {
+  stroke: var(--md-sys-color-outline);
+  stroke-width: 0.4;
+  stroke-opacity: 0.45;
+}
+
+.layout-preview__nodes circle {
+  fill: var(--md-sys-color-primary);
+}
+
 .input-request__choice-card {
   position: relative;
   display: flex;
@@ -1181,6 +1226,19 @@
   font-family: var(--font-family-code);
   font-size: 0.8125rem;
   font-weight: 700;
+}
+
+/* ADR 0056: a plain-language row title, with the real argument beside it. */
+.parameter-tuning__label {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--md-sys-color-on-surface);
+}
+
+.parameter-tuning__argument--minor {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--md-sys-color-outline);
 }
 
 .parameter-tuning__tool {
