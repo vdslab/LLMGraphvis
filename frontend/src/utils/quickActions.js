@@ -65,12 +65,17 @@ const hasIssue = (executions, issue) => executions.some(
 const RULES = [
   [(names) => names.has('visualization_set_filter'), ['extract']],
   [(names, executions) => hasIssue(executions, 'dense_edges'), ['thin']],
-  [(names) => [...names].some((n) => n.startsWith('layout_')), ['compareLayouts', 'tuneLayout']],
+  [(names) => [...names].some((n) => n.startsWith('layout_') && n !== 'layout_suggest_parameters'),
+    ['compareLayouts']],
+  // Only force layouts have knobs (FORCE_LAYOUTS in hooks/builtin/tuning.py).
+  [(names) => [...names].some((n) => FORCE_LAYOUTS.has(n)), ['tuneLayout']],
   [(names) => [...names].some((n) => n.includes('communit')), ['granularity']],
   [(names) => [...names].some((n) => /centrality|pagerank|hits/.test(n)), ['emphasize']],
   [(names) => names.has('visualization_switch_network'), ['parent']],
   [(names) => [...names].some((n) => n.startsWith('analysis_')), ['filterRange']],
 ];
+
+const FORCE_LAYOUTS = new Set(['layout_forceatlas2', 'layout_spring', 'layout_arf']);
 
 const DEFAULTS = ['overview', 'findKey', 'groups'];
 

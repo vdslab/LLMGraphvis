@@ -36,6 +36,11 @@ describe('quickActionsFor', () => {
     expect(quickActionsFor([reply([]), { role: 'user', content: 'hi' }])).toEqual([]);
   });
 
+  it('offers layout tuning only after a layout that has knobs', () => {
+    const ids = quickActionsFor([reply(['layout_circular'])]).map((a) => a.id);
+    expect(ids).toEqual(['compareLayouts']);
+  });
+
   it('ignores failed tools and offers thinning for a hairball', () => {
     const message = reply(['layout_spring']);
     message.tool_executions[0].result = { layout_quality: { issues: ['dense_edges'] } };
