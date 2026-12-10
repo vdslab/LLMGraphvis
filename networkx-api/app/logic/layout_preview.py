@@ -30,6 +30,35 @@ PREVIEW_ITERATIONS = 100
 _ITERATION_KEYS = ("iterations", "max_iter")
 
 
+def _snowball(G, limit: int) -> list:
+    """Up to `limit` nodes grown outward from the hubs, breadth first.
+
+    The top nodes by degree alone are rarely linked to each other in a large,
+    sparse network, so their thumbnail is a cloud of dots that looks the same
+    under every layout. Growing from each hub through its neighbours keeps the
+    links that give a layout its shape.
+    """
+    degree = dict(G.degree)
+    order = sorted(G.nodes, key=lambda n: (-degree[n], str(n)))
+    kept: dict = {}
+    for seed in order:
+        if len(kept) >= limit:
+            break
+        if seed in kept:
+            continue
+        queue = [seed]
+        kept[seed] = None
+        while queue and len(kept) < limit:
+            node = queue.pop(0)
+            for neighbour in sorted(G[node], key=lambda n: (-degree[n], str(n))):
+                if neighbour not in kept:
+                    kept[neighbour] = None
+                    queue.append(neighbour)
+                    if len(kept) >= limit:
+                        break
+    return list(kept)
+
+
 def preview_layout(network_id: int, layout_name: str, db: Session) -> Dict[str, Any]:
     """Positions on [-1000, 1000] for a thumbnail of `layout_name`; nothing is saved."""
     spec = get_spec(layout_name)
@@ -39,8 +68,7 @@ def preview_layout(network_id: int, layout_name: str, db: Session) -> Dict[str, 
         raise ValueError(f"Network {network_id} has no nodes.")
     sampled = total > MAX_PREVIEW_NODES
     if sampled:
-        ranked = sorted(G.degree, key=lambda item: (-item[1], str(item[0])))
-        G = G.subgraph(node for node, _ in ranked[:MAX_PREVIEW_NODES]).copy()
+        G = G.subgraph(_snowball(G, MAX_PREVIEW_NODES)).copy()
 
     params, _ = spec.tuned(G, profile_graph(G, weight_attribute))
     for key in _ITERATION_KEYS:

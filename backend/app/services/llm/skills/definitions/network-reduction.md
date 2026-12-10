@@ -2,7 +2,7 @@
 name: network-reduction
 description: When the network is large (marked "large network" in the context), offer measured ways to shrink it and let the user choose; never shrink on your own. Load on a large network's first analysis turn, before a costly computation on it, or when the user says it is too big or cluttered.
 triggers: [reduce the network, reduction, too large, too big, too many nodes, cluttered, hairball, simplify, 削減, 間引, 縮小, 大きすぎ, 多すぎ, ノードが多, 重い, ごちゃごちゃ, 見づらい, 簡略]
-related_tools: [subgraph_suggest_reduction, subgraph_edge_backbone, subgraph_extract_filter, visualization_switch_network, visualization_highlight, visualization_set_viewport, ask_user]
+related_tools: [subgraph_suggest_reduction, subgraph_edge_backbone, subgraph_extract_filter, visualization_set_filter, visualization_switch_network, visualization_highlight, visualization_set_viewport, ask_user]
 ---
 
 ## What "large" means here
@@ -63,16 +63,23 @@ conversation unless they ask.
    courses, keeping only hub teachers). A recorded categorical attribute that
    matches the question (one department, one year) is often the most
    meaningful cut.
-3. Always offer keeping the whole network as one of the choices. Mention that
-   looking at a part without removing anything is possible with
-   `visualization_highlight` or `visualization_set_viewport`. When every
-   candidate costs something the question needs, say so and recommend keeping
-   the whole network.
+3. Always offer keeping the whole network as one of the choices. A degree,
+   weight or category cut can also be only **looked at**: `visualization_set_filter`
+   hides or dims the rest while every analysis still runs on the whole network
+   (`view-filter`). When the user said they want to *see* or *look at* the busy
+   part ("見たい", "見やすく", "only show"), make that view the first choice and
+   word each option so the user can tell a view (nothing removed, undone any
+   time) from an extraction (a new network that later results describe). When
+   every candidate costs something the question needs, say so and recommend
+   keeping the whole network.
 4. Ask with `ask_user` in the same response as the explanation, and wait.
    Do not call an extraction tool before the answer.
 
 ## After the user chooses
 
+- A view choice is one `visualization_set_filter` call with the candidate's
+  condition (compute its metric first), not an extraction; offer extracting it
+  afterwards (`view-filter`).
 - Call exactly the tools and arguments the chosen candidate names: its
   `first` analysis unless that attribute is already saved, then its extraction.
   For a group filter, put the chosen values in `categories`.

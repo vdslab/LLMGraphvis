@@ -49,3 +49,14 @@ def test_preview_route(db, client):
         ).status_code
         == 422
     )
+
+
+def test_snowball_sample_keeps_links_that_top_degree_would_lose():
+    import networkx as nx
+
+    # Two stars whose centres are far apart: the top two by degree are the two
+    # centres, which share no edge; the snowball keeps one star connected.
+    G = nx.disjoint_union(nx.star_graph(5), nx.star_graph(4))
+    sample = layout_preview._snowball(G, 4)
+    assert len(sample) == 4
+    assert G.subgraph(sample).number_of_edges() == 3
