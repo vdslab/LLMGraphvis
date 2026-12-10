@@ -223,6 +223,17 @@ describe('chatStore tool executions', () => {
     expect(state().pendingToolExecutions).toEqual([]);
   });
 
+  it('keeps a streamed reply\'s render key when it gets its stored id', () => {
+    // A new key would remount the whole reply at the end of the turn and
+    // move the scroll position (ADR 0061).
+    state().appendMessageChunk('Working on it.');
+    const key = state().messages[0].renderKey;
+    state().finalizeStreamingMessage(321, 'Done.');
+
+    expect(state().messages[0].id).toBe(321);
+    expect(state().messages[0].renderKey).toBe(key);
+  });
+
   it('appends to the message once one exists', () => {
     state().appendMessageChunk('Working on it.');
     state().addToolExecutionToStreamingMessage({ tool_name: 'layout_spring' });

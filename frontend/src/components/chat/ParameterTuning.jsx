@@ -113,7 +113,8 @@ export default function ParameterTuning({ tuning }) {
 
   if (current.status !== 'active') {
     return (
-      <section className="parameter-tuning parameter-tuning--closed" aria-label={current.question}>
+      <section className="parameter-tuning parameter-tuning--closed" aria-label={current.question}
+        data-interaction-open="false">
         <TuningHeader tuning={current} />
         <p className="parameter-tuning__closed">
           <span className="parameter-tuning__closed-badge">{text[current.status] ?? text.expired}</span>
@@ -134,7 +135,7 @@ export default function ParameterTuning({ tuning }) {
   const canReset = !sameValues(values, current.initial_values);
 
   return (
-    <section className="parameter-tuning" aria-label={current.question}>
+    <section className="parameter-tuning" aria-label={current.question} data-interaction-open="true">
       <TuningHeader tuning={current} />
       <fieldset className="parameter-tuning__fields" disabled={disabled}>
         {fields.map((field) => (

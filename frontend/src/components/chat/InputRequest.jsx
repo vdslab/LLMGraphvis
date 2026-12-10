@@ -86,7 +86,8 @@ export default function InputRequest({ request }) {
   };
 
   return (
-    <form className="input-request" onSubmit={submit}>
+    <form className="input-request" onSubmit={submit}
+      data-interaction-open={current.status === 'pending' ? 'true' : 'false'}>
       <p className="input-request__question">{current.question}</p>
       {current.status === 'pending' ? <>
         <fieldset disabled={disabled} className="input-request__fieldset">

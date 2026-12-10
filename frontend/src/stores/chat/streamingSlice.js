@@ -5,6 +5,8 @@
  * message changed in place would not re-render.
  */
 
+import { renderKeyOf } from '../../utils/messageKeys';
+
 // The message chunks are streamed into: the one this turn created.
 const streamingIndex = (state) => (state.streamingMessageId == null
   ? -1
@@ -39,8 +41,10 @@ export const createStreamingSlice = (set, get) => ({
       // The finished version of a message that was streaming replaces it.
       const index = message.role === 'assistant' ? replyIndex(state) : -1;
       if (index !== -1) {
+        // Keep the streamed message's render key: a new key remounts it.
+        const renderKey = renderKeyOf(state.messages[index]);
         return {
-          messages: replaceAt(state.messages, index, { ...message, isStreaming: false }),
+          messages: replaceAt(state.messages, index, { ...message, renderKey, isStreaming: false }),
           interruptedMessageId: null,
         };
       }
@@ -69,6 +73,7 @@ export const createStreamingSlice = (set, get) => ({
         role: 'assistant',
         content,
         id,
+        renderKey: String(id),
         created_at: new Date().toISOString(),
         isStreaming: true,
         tool_executions: state.pendingToolExecutions,
@@ -104,7 +109,9 @@ export const createStreamingSlice = (set, get) => ({
     set((state) => {
       const index = replyIndex(state);
       if (index !== -1) {
-        const message = { ...state.messages[index], isStreaming: false };
+        const previous = state.messages[index];
+        // The id becomes the stored one; the render key must not change with it.
+        const message = { ...previous, renderKey: renderKeyOf(previous), isStreaming: false };
         if (realId) message.id = realId;
         if (content) message.content = content;
         if (toolExecutions) message.tool_executions = toolExecutions;

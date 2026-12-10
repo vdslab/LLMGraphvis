@@ -15,6 +15,7 @@ import { useViewVersionStore, versionsByMessage } from '../stores/viewVersionSto
 import ConversationRail from './chat/ConversationRail';
 import { MIN_MARKS, railMarks } from '../utils/railMarks';
 import { interactionKey, isUnsent, latestInteraction, looksJapanese } from '../utils/chatInteraction';
+import { renderKeyOf } from '../utils/messageKeys';
 import './chat/chat.css';
 
 // How far from the bottom still counts as "following the conversation".
@@ -23,6 +24,19 @@ const SHOW_JUMP_PX = 140;
 // How long a newly offered UI is held in view while the list settles.
 const HOLD_INTERACTION_MS = 1200;
 const USER_SCROLL_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+// The latest reply's UI, while it still waits for the user. An answered
+// question or a closed panel is history, neither highlighted nor scrolled to.
+const OPEN_INTERACTION = '[data-active-interaction] [data-interaction-open="true"]';
+
+// Where the open UI's top sits 12px below the top of the list, or the bottom
+// if the list ends sooner: a tall panel scrolled to the bottom would hide the
+// question it starts with.
+const interactionTop = (el) => {
+  const target = el?.querySelector(OPEN_INTERACTION);
+  if (!el || !target) return null;
+  const offset = target.getBoundingClientRect().top - el.getBoundingClientRect().top;
+  return Math.min(el.scrollTop + offset - 12, el.scrollHeight - el.clientHeight);
+};
 
 const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
   const {
@@ -67,7 +81,13 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
   const marks = useMemo(() => railMarks(messages, versionOf), [messages, versionOf]);
   const hasRail = marks.length >= MIN_MARKS;
   const scrollRef = useRef(null);
-  const isAtBottomRef = useRef(true);
+  // Whether new content should keep the list at its bottom. Only the user's
+  // own scrolling changes it: the follow scroll and the hold below report
+  // their positions as scroll events too, and must not count as the user
+  // leaving the bottom (ADR 0061).
+  const followRef = useRef(true);
+  // Where the last programmatic instant scroll put the list.
+  const expectedTopRef = useRef(null);
   const [showJump, setShowJump] = useState(false);
   // 'above' / 'below' while the active UI is out of sight, otherwise null.
   const [interactionOffscreen, setInteractionOffscreen] = useState(null);
@@ -87,7 +107,7 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
   // Whether the UI the reply is waiting on is out of sight, above or below.
   const checkInteractionVisible = useCallback(() => {
     const el = scrollRef.current;
-    const target = el?.querySelector('[data-active-interaction]');
+    const target = el?.querySelector(OPEN_INTERACTION);
     if (!el || !target) {
       setInteractionOffscreen(null);
       return;
@@ -99,81 +119,120 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
     else setInteractionOffscreen(null);
   }, []);
 
-  // Where the UI's top sits 12px below the top of the list, or the bottom
-  // if the list ends sooner: a tall panel scrolled to the bottom would hide
-  // the question it starts with.
-  const interactionTop = () => {
+  const maxTop = (el) => el.scrollHeight - el.clientHeight;
+
+  // An instant scroll whose scroll event handleScroll will recognise as ours.
+  const scrollInstantly = useCallback((top) => {
     const el = scrollRef.current;
-    const target = el?.querySelector('[data-active-interaction]');
-    if (!el || !target) return null;
-    const offset = target.getBoundingClientRect().top - el.getBoundingClientRect().top;
-    return Math.min(el.scrollTop + offset - 12, el.scrollHeight - el.clientHeight);
-  };
+    if (!el) return;
+    const clamped = Math.max(0, Math.min(top, maxTop(el)));
+    if (Math.abs(el.scrollTop - clamped) <= 1) return;
+    expectedTopRef.current = clamped;
+    el.scrollTo({ top: clamped, behavior: 'instant' });
+  }, []);
+
+  const scrollToBottom = useCallback((behavior = 'instant') => {
+    const el = scrollRef.current;
+    if (!el) return;
+    followRef.current = true;
+    if (behavior === 'instant') scrollInstantly(maxTop(el));
+    else el.scrollTo({ top: maxTop(el), behavior });
+  }, [scrollInstantly]);
 
   const scrollToInteraction = useCallback((behavior = 'smooth') => {
     const el = scrollRef.current;
-    const top = interactionTop();
+    const top = interactionTop(el);
     if (top === null) return;
-    isAtBottomRef.current = top >= el.scrollHeight - el.clientHeight - AT_BOTTOM_PX;
-    el.scrollTo({ top, behavior });
-  }, []);
+    followRef.current = top >= maxTop(el) - AT_BOTTOM_PX;
+    if (behavior === 'instant') scrollInstantly(top);
+    else el.scrollTo({ top, behavior });
+  }, [scrollInstantly]);
 
   // The list keeps changing height for a moment after a UI arrives (folded
-  // blocks, formulas, a panel loading its state), which moves the target.
-  // Hold it in place briefly, unless the user takes over the scroll.
+  // blocks, formulas, previews loading), which moves the target. Hold it in
+  // place briefly, unless the user takes over the scroll.
+  const holdRef = useRef(null);
   const holdInteractionInView = useCallback(() => {
     const el = scrollRef.current;
-    if (!el) return () => {};
+    if (!el) return;
+    holdRef.current?.();
     let frame = 0;
     const until = performance.now() + HOLD_INTERACTION_MS;
     const release = () => {
       cancelAnimationFrame(frame);
       USER_SCROLL_EVENTS.forEach((type) => el.removeEventListener(type, release));
+      if (holdRef.current === release) holdRef.current = null;
     };
     const step = () => {
-      const top = interactionTop();
-      if (top !== null && Math.abs(el.scrollTop - top) > 1) scrollToInteraction('instant');
+      // The panel turned out to be closed (its live state arrived): there
+      // is nothing to wait on, so the list goes back to its bottom.
+      if (!el.querySelector(OPEN_INTERACTION)) {
+        release();
+        scrollToBottom();
+        return;
+      }
+      scrollToInteraction('instant');
       if (performance.now() < until) frame = requestAnimationFrame(step);
       else release();
     };
+    holdRef.current = release;
     USER_SCROLL_EVENTS.forEach((type) => el.addEventListener(type, release, { passive: true }));
     step();
-    return release;
-  }, [scrollToInteraction]);
-
-  const scrollToBottom = useCallback((behavior = 'smooth') => {
-    const el = scrollRef.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior });
-  }, []);
+  }, [scrollToInteraction, scrollToBottom]);
+  useEffect(() => () => holdRef.current?.(), []);
 
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
-    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    isAtBottomRef.current = distance < AT_BOTTOM_PX;
+    const distance = maxTop(el) - el.scrollTop;
+    const expected = expectedTopRef.current;
+    expectedTopRef.current = null;
+    // Our own instant scroll landing where it aimed says nothing about the
+    // user; anything else (wheel, drag, a smooth jump, the list shrinking
+    // under the position) is where the list now really is.
+    if (expected === null || Math.abs(el.scrollTop - expected) > 2) {
+      followRef.current = distance < AT_BOTTOM_PX;
+    }
     setShowJump(distance > SHOW_JUMP_PX);
     checkInteractionVisible();
   };
 
-  // Follow new content only while the user is already at the bottom — reading
-  // back through a long turn should not be interrupted by the agent's output.
+  // Follow new content only while the user is following — reading back
+  // through a long turn should not be interrupted by the agent's output.
   // Their own message is the exception; sending it is a request to see it.
+  // Instant, not smooth: a smooth scroll restarted on every streamed chunk
+  // lags behind and stutters.
   useEffect(() => {
     const last = messages[messages.length - 1];
-    if (isAtBottomRef.current || last?.role === 'user') scrollToBottom();
+    if (last?.role === 'user') holdRef.current?.();
+    if (holdRef.current) return;
+    if (followRef.current || last?.role === 'user') scrollToBottom();
   }, [messages, thinkingMessage, progressSteps, runningTool, isLoading, scrollToBottom]);
+
+  // Content also grows without a new message: a formula typesets, a preview
+  // or a disclosure opens. Keep the bottom in view while following.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => {
+      if (holdRef.current) return;
+      if (followRef.current) scrollToBottom();
+      checkInteractionVisible();
+    });
+    for (const child of el.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [messages, scrollToBottom, checkInteractionVisible]);
 
   // A newly offered UI is shown where it was offered, in the conversation
   // (ADR 0061). Someone following along is taken to it; someone reading
   // back is offered a button instead. Runs after the follow effect above.
   useEffect(() => {
-    // A chat that has just opened has no reading position to keep, and the
-    // follow effect's smooth scroll may already have reported one.
+    // A chat that has just opened has no reading position to keep.
     const opening = wasEmpty.current;
     wasEmpty.current = messages.length === 0;
     if (currentInteractionKey && currentInteractionKey !== seenInteraction.current) {
       seenInteraction.current = currentInteractionKey;
-      if (opening || isAtBottomRef.current) holdInteractionInView();
+      if (opening || followRef.current) holdInteractionInView();
     } else if (!currentInteractionKey) {
       seenInteraction.current = null;
     }
@@ -234,7 +293,7 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
           )}
 
           {messages.map((message) => (
-            <ChatMessage key={message.id} message={message} onRetry={retryMessage}
+            <ChatMessage key={renderKeyOf(message)} message={message} onRetry={retryMessage}
               railKey={String(message.id ?? message.localId)}
               onRelease={(held, options) => releaseHeld(held.localId, options)}
               onDiscard={(held) => discardHeld(held.localId)}
@@ -271,7 +330,7 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
           <button
             type="button"
             className="chat__jump"
-            onClick={() => scrollToBottom()}
+            onClick={() => scrollToBottom('smooth')}
             title="Jump to latest"
           >
             <ArrowDown size={14} aria-hidden />

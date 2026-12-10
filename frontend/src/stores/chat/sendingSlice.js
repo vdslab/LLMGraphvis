@@ -29,6 +29,7 @@ export const createSendingSlice = (set, get) => ({
       messages: [...state.messages, {
         id: localId,
         localId,
+        renderKey: String(localId),
         role: 'user',
         content,
         inputResponse,

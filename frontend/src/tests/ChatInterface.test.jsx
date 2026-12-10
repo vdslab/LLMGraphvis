@@ -11,10 +11,12 @@ vi.mock('react-markdown', () => ({ default: ({ children }) => <div>{children}</d
 vi.mock('remark-gfm', () => ({ default: () => {} }));
 vi.mock('remark-breaks', () => ({ default: () => {} }));
 vi.mock('../components/chat/InputRequest', () => ({
-    default: ({ request }) => <div>Choice form {request.id}</div>,
+    default: ({ request }) => <div data-interaction-open="true">Choice form {request.id}</div>,
 }));
 vi.mock('../components/chat/ParameterTuning', () => ({
-    default: ({ tuning }) => <div>Tuning panel {tuning.id}</div>,
+    default: ({ tuning }) => (
+        <div data-interaction-open={tuning.closed ? 'false' : 'true'}>Tuning panel {tuning.id}</div>
+    ),
 }));
 
 const PLACEHOLDER = 'Ask about this network…';
@@ -265,5 +267,38 @@ describe('ChatInterface', () => {
         const active = container.querySelectorAll('[data-active-interaction]');
         expect(active).toHaveLength(1);
         expect(active[0]).toHaveTextContent('Choice form new-question');
+    });
+
+    it('does not remount a reply when its streamed id becomes the stored one', () => {
+        const reply = {
+            id: 1700000000000, renderKey: '1700000000000', role: 'assistant',
+            content: '<thought>why</thought>Answer.', tool_executions: [],
+        };
+        setStore({ messages: [reply] });
+        const { rerender } = render(<ChatInterface />);
+        fireEvent.click(screen.getByRole('button', { name: 'Thinking' }));
+        expect(screen.getByRole('button', { name: 'Thinking' })).toHaveAttribute('aria-expanded', 'true');
+
+        setStore({ messages: [{ ...reply, id: 55 }] });
+        rerender(<ChatInterface />);
+        // Still open: the message kept its component state.
+        expect(screen.getByRole('button', { name: 'Thinking' })).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('does not treat a closed panel as waiting for the user', () => {
+        setStore({ messages: [{
+            id: 13,
+            role: 'assistant',
+            content: '<tool_execution_marker index="0"/>Adjusted.',
+            tool_executions: [{
+                tool_name: 'offer_parameter_tuning', status: 'completed',
+                result: { parameter_tuning: { id: 'tuning-3', closed: true } },
+            }],
+        }] });
+        const { container } = render(<ChatInterface />);
+
+        expect(screen.getByText('Tuning panel tuning-3')).toBeInTheDocument();
+        expect(container.querySelector('[data-active-interaction] [data-interaction-open="true"]'))
+            .not.toBeInTheDocument();
     });
 });

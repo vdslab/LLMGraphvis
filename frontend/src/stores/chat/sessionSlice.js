@@ -9,6 +9,7 @@ import {
   uploadGraphML,
 } from '../../services/api';
 import { isUnsent } from '../../utils/chatInteraction';
+import { carryRenderKeys } from '../../utils/messageKeys';
 import { downloadBlob, filenameFromDisposition } from '../../utils/download';
 import { useNetworkStore } from '../networkStore';
 
@@ -109,7 +110,7 @@ export const createSessionSlice = (set, get) => {
       const res = await getChatMessages(id);
       if (get().chatId !== id) return;
 
-      set({ messages: res.data });
+      set((state) => ({ messages: carryRenderKeys(state.messages, res.data) }));
       // Usage is loaded on its own so a failure there never hides the messages.
       get().fetchChatUsage(id).catch((error) => {
         console.warn('Failed to load chat usage:', error);
@@ -147,7 +148,7 @@ export const createSessionSlice = (set, get) => {
 
       // Messages the backend has not seen yet stay on screen.
       const local = get().messages.filter((m) => isUnsent(m) || m.status === 'sending');
-      set({ messages: [...stored, ...local] });
+      set({ messages: [...carryRenderKeys(get().messages, stored), ...local] });
       if (get().isLoading) get().endTurn();
       get().refreshUsage();
     },
