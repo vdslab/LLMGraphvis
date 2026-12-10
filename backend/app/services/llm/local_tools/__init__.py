@@ -17,12 +17,17 @@ _TOOLS: dict[str, LocalTool] = {
 LOCAL_TOOL_NAMES = frozenset(_TOOLS)
 
 
-def get_local_tools():
+def get_local_tools(include_deprecated: bool = False):
     """The definitions of the local tools offered to the model.
 
-    A deprecated tool is left out but still runs if called.
+    A deprecated tool is left out but still runs if called; pass
+    `include_deprecated` to describe the tools of old conversations too.
     """
-    return [tool.definition() for tool in _TOOLS.values() if not tool.deprecated]
+    return [
+        tool.definition()
+        for tool in _TOOLS.values()
+        if include_deprecated or not tool.deprecated
+    ]
 
 
 def is_local_tool(tool_name: str) -> bool:

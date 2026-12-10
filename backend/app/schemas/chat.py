@@ -49,6 +49,11 @@ class LlmProviderOption(BaseModel):
     models: List[LlmModelOption]
 
 
+class ToolSummary(BaseModel):
+    name: str
+    summary: str
+
+
 class SampleNetworkOption(BaseModel):
     id: str
     name: str

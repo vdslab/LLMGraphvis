@@ -128,6 +128,9 @@ export const updateChat = (chatId, data) => api.patch(`/chat/${chatId}`, data);
 // List available LLM providers/models a chat can be pinned to
 export const getLlmProviders = () => api.get('/chat/providers');
 
+// One-paragraph summary of each tool, shown on hover over a tool call (ADR 0060)
+export const getToolDescriptions = () => api.get('/chat/tools');
+
 // List and load the bundled sample networks
 export const getSampleNetworks = () => api.get('/chat/samples');
 

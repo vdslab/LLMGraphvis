@@ -15,6 +15,7 @@ from .chat import (
     SampleNetworkOption,
     ToolExecution,
     ToolExecutionBase,
+    ToolSummary,
     TuningApplyRequest,
 )
 from .usage import (
@@ -54,6 +55,7 @@ __all__ = [
     "DailyUsage",
     "LlmModelOption",
     "LlmProviderOption",
+    "ToolSummary",
     "LlmUsage",
     "LlmUsageBase",
     "LlmUsageCall",

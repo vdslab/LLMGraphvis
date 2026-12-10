@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Wrench, Check, X, Loader2, Brain, SkipForward } from 'lucide-react';
 import { parseMessageContent } from '../../utils/parseMessageContent';
 import Disclosure from './Disclosure';
 import InputRequest from './InputRequest';
 import ParameterTuning from './ParameterTuning';
+import useToolDescriptions from '../../hooks/useToolDescriptions';
 
 const formatDuration = (startedAt, completedAt) => {
   if (!startedAt || !completedAt) return null;
@@ -57,6 +58,9 @@ const STATUS_ICON = {
  */
 const ToolCall = ({ execution }) => {
   const [showArgs, setShowArgs] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
+  const summaryId = useId();
+  const summary = useToolDescriptions()[execution.tool_name];
 
   const status = execution.status || 'completed';
   const duration = formatDuration(execution.started_at, execution.completed_at);
@@ -75,13 +79,33 @@ const ToolCall = ({ execution }) => {
     <div className={`toolcall toolcall--${status}`}>
       <div className="toolcall__head">
         <Wrench size={12} className="toolcall__tool-icon" aria-hidden />
-        <span className="toolcall__name" title={execution.tool_name}>
-          {breakable(execution.tool_name)}
-        </span>
+        {summary ? (
+          <span
+            className="toolcall__name toolcall__name--described"
+            // Keyboard users reach the summary the same way as a hover.
+            tabIndex={0}
+            aria-describedby={showSummary ? summaryId : undefined}
+            onMouseEnter={() => setShowSummary(true)}
+            onMouseLeave={() => setShowSummary(false)}
+            onFocus={() => setShowSummary(true)}
+            onBlur={() => setShowSummary(false)}
+          >
+            {breakable(execution.tool_name)}
+          </span>
+        ) : (
+          <span className="toolcall__name" title={execution.tool_name}>
+            {breakable(execution.tool_name)}
+          </span>
+        )}
         {duration && <span className="toolcall__duration">{duration}</span>}
         <span className={`toolcall__status toolcall__status--${status}`}>
           {STATUS_ICON[status] || STATUS_ICON.completed}
         </span>
+        {summary && showSummary && (
+          <div id={summaryId} className="toolcall__summary" role="tooltip">
+            {summary}
+          </div>
+        )}
       </div>
 
       {thought && (

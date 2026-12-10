@@ -385,6 +385,7 @@
 }
 
 .toolcall__head {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.4375rem;
@@ -403,6 +404,38 @@
   color: var(--md-sys-color-on-surface);
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.toolcall__name--described {
+  cursor: help;
+  text-decoration: underline dotted var(--md-sys-color-outline);
+  text-underline-offset: 3px;
+}
+
+.toolcall__name--described:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Below the head and within the card, so a narrow panel never clips it. */
+.toolcall__summary {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-width: 22rem;
+  padding: 8px 10px;
+  border: 1px solid var(--md-sys-color-outline-subtle);
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-container-lowest);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  color: var(--md-sys-color-on-surface);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.45;
+  pointer-events: none;
 }
 
 .toolcall__duration {

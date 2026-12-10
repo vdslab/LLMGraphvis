@@ -29,6 +29,7 @@ from app.services import (
 from app.services import llm as llm_service
 from app.services.llm import inputs, tuning
 from app.services.llm.catalog import get_available_provider_catalog
+from app.services.llm.tool_summaries import tool_summaries
 from common import models
 
 logger = get_logger(__name__)
@@ -50,6 +51,14 @@ def list_llm_providers(
 ):
     """List the LLM providers/models a chat can be pinned to."""
     return get_available_provider_catalog()
+
+
+@router.get("/tools", response_model=List[schemas.ToolSummary])
+async def list_tool_summaries(
+    current_user: models.User = Depends(get_current_user),
+):
+    """Summarize each tool for the chat panel's tooltip (ADR 0060)."""
+    return await tool_summaries()
 
 
 @router.get("/samples", response_model=List[schemas.SampleNetworkOption])

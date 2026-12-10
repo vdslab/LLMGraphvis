@@ -5,6 +5,7 @@ import { useChatStore } from '../stores/chatStore';
 import { useNetworkStore } from '../stores/networkStore';
 
 vi.mock('../stores/chatStore');
+vi.mock('../hooks/useToolDescriptions', () => ({ default: () => ({}) }));
 vi.mock('../stores/networkStore');
 vi.mock('react-markdown', () => ({ default: ({ children }) => <div>{children}</div> }));
 vi.mock('remark-gfm', () => ({ default: () => {} }));
