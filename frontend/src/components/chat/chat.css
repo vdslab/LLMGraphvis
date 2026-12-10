@@ -87,6 +87,7 @@
 }
 
 .chat__scroll {
+  position: relative;
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
@@ -1587,4 +1588,157 @@
 .view-thumbnail__edges line {
   stroke: var(--md-sys-color-outline-variant);
   stroke-width: 0.5;
+}
+
+/* ADR 0057: a thin rail of marks beside the conversation. */
+.chat__scroll--with-rail {
+  padding-right: 1.75rem;
+}
+
+.conversation-rail {
+  position: absolute;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  right: 10px;
+  width: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 15;
+}
+
+.conversation-rail__filter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.5;
+  cursor: pointer;
+}
+
+.conversation-rail__filter:hover,
+.conversation-rail__filter.is-active,
+.conversation-rail__filter:focus-visible {
+  opacity: 1;
+  color: var(--md-sys-color-primary);
+}
+
+.conversation-rail__menu {
+  position: absolute;
+  top: 18px;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--md-sys-color-outline-subtle);
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-container-lowest);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.conversation-rail__option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.conversation-rail__track {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.conversation-rail__track::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--md-sys-color-outline-subtle);
+}
+
+.conversation-rail__mark {
+  position: absolute;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: none;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+
+.conversation-rail__mark.is-static {
+  position: static;
+  transform: none;
+  flex: none;
+}
+
+.conversation-rail__mark--request {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--md-sys-color-primary);
+}
+
+.conversation-rail__mark--question {
+  border-radius: 50%;
+  border: 1.5px solid var(--md-sys-color-tertiary, #7d5260);
+  background: var(--md-sys-color-surface-container-lowest);
+}
+
+.conversation-rail__mark--view {
+  border-radius: 2px;
+  background: var(--md-sys-color-secondary, #565e71);
+}
+
+.conversation-rail__track .conversation-rail__mark:hover,
+.conversation-rail__track .conversation-rail__mark:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 1px;
+}
+
+.conversation-rail__popup {
+  position: absolute;
+  right: 18px;
+  width: 180px;
+  transform: translateY(-20%);
+  padding: 8px;
+  border: 1px solid var(--md-sys-color-outline-subtle);
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-container-lowest);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.conversation-rail__popup-kind {
+  margin-bottom: 4px;
+  font-size: 0.6875rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.conversation-rail__popup-answer,
+.conversation-rail__popup-meta {
+  margin-top: 4px;
+  font-size: 0.6875rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.conversation-rail__popup .view-thumbnail {
+  width: 100%;
+  height: auto;
 }

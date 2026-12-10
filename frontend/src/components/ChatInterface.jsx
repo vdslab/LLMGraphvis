@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, useCallback } from 'react';
+import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { ArrowDown } from 'lucide-react';
 import { useChatStore } from '../stores/chatStore';
@@ -14,6 +14,8 @@ import ParameterTuning from './chat/ParameterTuning';
 import QuickActions from './chat/QuickActions';
 import { quickActionsFor } from '../utils/quickActions';
 import { useViewVersionStore, versionsByMessage } from '../stores/viewVersionStore';
+import ConversationRail from './chat/ConversationRail';
+import { MIN_MARKS, railMarks } from '../utils/railMarks';
 import { interactionKey, isUnsent, latestInteraction, looksJapanese } from '../utils/chatInteraction';
 import './chat/chat.css';
 
@@ -59,8 +61,10 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
   useEffect(() => {
     if (chatId && !isLoading) loadVersions(chatId);
   }, [chatId, isLoading, storedReplies, loadVersions]);
-  const versionOf = versionsByMessage(versions);
+  const versionOf = useMemo(() => versionsByMessage(versions), [versions]);
   const currentVersion = versions.at(-1)?.number;
+  const marks = useMemo(() => railMarks(messages, versionOf), [messages, versionOf]);
+  const hasRail = marks.length >= MIN_MARKS;
   const scrollRef = useRef(null);
   const isAtBottomRef = useRef(true);
   const [showJump, setShowJump] = useState(false);
@@ -167,7 +171,8 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
       />
 
       <div className="chat__body">
-        <div className="chat__scroll" id="chat-conversation-panel"
+        <div className={hasRail ? 'chat__scroll chat__scroll--with-rail' : 'chat__scroll'}
+          id="chat-conversation-panel"
           role={interaction ? 'tabpanel' : undefined}
           aria-labelledby={interaction ? 'chat-conversation-tab' : undefined}
           ref={scrollRef} onScroll={handleScroll}
@@ -182,6 +187,7 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
 
           {messages.map((message) => (
             <ChatMessage key={message.id} message={message} onRetry={retryMessage}
+              railKey={String(message.id ?? message.localId)}
               onRelease={(held, options) => releaseHeld(held.localId, options)}
               onDiscard={(held) => discardHeld(held.localId)}
               canAnswer={interaction?.kind === 'choice'}
@@ -212,6 +218,10 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
               {japaneseInteraction ? 'チャットで答える' : 'Reply in chat instead'}
             </button>
           </div>
+        )}
+
+        {activeView === 'conversation' && (
+          <ConversationRail marks={marks} scrollRef={scrollRef} japanese={looksJapanese(messages.find((m) => m.role === 'user')?.content)} />
         )}
 
         {showJump && activeView === 'conversation' && (
