@@ -17,6 +17,7 @@ from .style import (
 )
 from .view import (
     visualization_highlight,
+    visualization_set_filter,
     visualization_set_viewport,
 )
 
@@ -33,5 +34,6 @@ __all__ = [
     "visualization_set_edge_color",
     "visualization_set_edge_width",
     "visualization_highlight",
+    "visualization_set_filter",
     "visualization_set_viewport",
 ]

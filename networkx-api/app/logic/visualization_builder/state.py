@@ -20,6 +20,7 @@ STYLE_COLUMNS = {
     "edge_color": "last_edge_color_config",
     "node_label": "last_node_label_config",
     "highlight": "last_highlight_config",
+    "filter": "last_filter_config",
 }
 # Names a model reaches for when it means the zoom, which is not a style channel.
 VIEW_TARGET_GUESSES = frozenset({"viewport", "zoom", "view", "camera", "pan"})

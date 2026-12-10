@@ -45,6 +45,9 @@ DRAWING_CALLS = {
     "visualization_highlight": lambda: tools.visualization_highlight(
         1, ["n1", "n2"], zoom_to=True
     ),
+    "visualization_set_filter": lambda: tools.visualization_set_filter(
+        1, node_attribute="score", node_min=2
+    ),
     "visualization_set_viewport": lambda: tools.visualization_set_viewport(
         1, target="all"
     ),

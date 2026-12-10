@@ -17,7 +17,7 @@ def subgraph_edge_backbone(
     method: Annotated[
         Literal["top_k", "threshold"],
         Field(
-            description="top_k keeps, for every node, its k strongest edges (an edge stays if either end chose it). threshold keeps edges whose imported weight is at least min_weight; it needs varying edge weights."
+            description="top_k keeps, for every node, its k strongest edges (an edge stays if either end chose it). threshold keeps edges whose `attribute` (default: the imported weight, which must vary) is within min_weight..max_weight."
         ),
     ] = "top_k",
     k: Annotated[
@@ -30,7 +30,27 @@ def subgraph_edge_backbone(
     ] = 3,
     min_weight: Annotated[
         Optional[float],
-        Field(description="threshold only: the smallest edge weight kept."),
+        Field(
+            description="threshold only: the smallest value of `attribute` kept. Raising it keeps fewer, stronger edges."
+        ),
+    ] = None,
+    max_weight: Annotated[
+        Optional[float],
+        Field(
+            description="threshold only: the largest value of `attribute` kept. Omit for no upper bound."
+        ),
+    ] = None,
+    attribute: Annotated[
+        Optional[str],
+        Field(
+            description="threshold only: numeric edge attribute the threshold reads, e.g. a co-occurrence count from network_list_edge_attributes. Omit for the imported weight ('weight'). Layouts still weight edges by the imported weight only."
+        ),
+    ] = None,
+    isolated: Annotated[
+        Optional[Literal["keep", "drop"]],
+        Field(
+            description="What to do with nodes the threshold leaves with no edge: 'keep' them as isolated nodes or 'drop' them. Leave unset on the first call: if any node would be left without edges, nothing is created and the count is returned, so the user can choose (ask_user)."
+        ),
     ] = None,
     description: Annotated[
         Optional[str], Field(description="Purpose of this backbone network.")
@@ -50,7 +70,22 @@ def subgraph_edge_backbone(
     visualization_switch_network to show it, then a layout tool and
     visualization_generate to lay out the thinned edges.
     Metrics computed on it describe the thinned network.
-    `subgraph_suggest_reduction` measures several k before you choose.
+    `subgraph_suggest_reduction` measures several k before you choose. To try a
+    threshold on screen before creating anything, use visualization_set_filter
+    with an edge condition; its `extract_with` gives the matching call.
+
+    A threshold that leaves nodes without any edge creates nothing until
+    `isolated` is given: the result has `needs_choice: "isolated"` and the count.
     """
     with get_db_context() as db:
-        return extract_backbone(network_id, db, method, k, min_weight, description)
+        return extract_backbone(
+            network_id,
+            db,
+            method,
+            k,
+            min_weight,
+            description,
+            attribute=attribute,
+            max_weight=max_weight,
+            isolated=isolated,
+        )

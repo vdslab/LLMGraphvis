@@ -31,6 +31,7 @@ erDiagram
         JSON last_edge_color_config "nullable"
         JSON last_node_label_config "nullable"
         JSON last_highlight_config "nullable"
+        JSON last_filter_config "nullable"
         INTEGER parent_network_id FK "nullable"
     }
     nodes {

@@ -61,6 +61,16 @@ const issueLabels = {
   unstructured: 'Positions do not reflect the connections',
 };
 
+// ADR 0054: one filter rule as "degree ≥ 5", "weight 0.2 – 0.8" or "group: a, b".
+const describeRule = (rule) => {
+  if (rule.categories?.length) return `${rule.attribute}: ${rule.categories.join(', ')}`;
+  if (rule.min != null && rule.max != null) {
+    return `${rule.attribute} ${formatValue(rule.min)} – ${formatValue(rule.max)}`;
+  }
+  if (rule.min != null) return `${rule.attribute} ≥ ${formatValue(rule.min)}`;
+  return `${rule.attribute} ≤ ${formatValue(rule.max)}`;
+};
+
 const percent = (value) => typeof value === 'number'
   ? `${Math.round(value * 100)}%` : '—';
 
@@ -75,6 +85,7 @@ const LegendPanel = () => {
   const nodeColor = legend.node_color;
   const nodeSize = legend.node_size;
   const layout = legend.layout;
+  const filter = legend.filter;
 
   return (
     <div
@@ -154,6 +165,25 @@ const LegendPanel = () => {
                 {' – '}
                 {nodeSize.data_max !== undefined ? highEnd(nodeSize, nodeSize.data_max) : '?'}
               </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {filter && (
+        <div style={sectionStyle} aria-label="Filter">
+          <div style={sectionTitleStyle}>Filter ({filter.mode === 'hide' ? 'hidden' : 'dimmed'})</div>
+          {[filter.node, filter.edge].filter(Boolean).map((rule) => (
+            <div key={rule.attribute} style={rowStyle}>
+              <span style={{ fontFamily: 'var(--font-family-code)' }}>{describeRule(rule)}</span>
+            </div>
+          ))}
+          <div style={{ ...rowStyle, marginBottom: 0 }}>
+            {filter.nodes_passing} of {filter.nodes_total} nodes · {filter.edges_passing} of {filter.edges_total} edges
+          </div>
+          {filter.isolated_nodes > 0 && (
+            <div style={{ ...rowStyle, marginTop: '4px', marginBottom: 0 }}>
+              {filter.isolated_nodes} nodes left without edges
             </div>
           )}
         </div>

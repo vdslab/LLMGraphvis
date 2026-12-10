@@ -2,7 +2,7 @@
 name: view-navigation
 description: Highlighting individual node IDs with visualization_highlight, dimming the rest, clearing highlights, showing routes or neighbourhoods, and zooming without extracting a subgraph. Load before a highlight, focus, dim, route or zoom request.
 triggers: [focus, フォーカス, 注目, 着目, 注視, 強調, highlight, ハイライト, 目立たせ, 浮き上が, 薄く, dim, zoom, ズーム, 拡大, 縮小, 寄って, 寄せ, 近づ, 引いて, 引きで, 全体を表示, 全体表示, 全体が見え, 見えるように戻, 表示を戻, ズームを戻, 元の表示, 全体を見, 元に戻, 画面に収め, zoom out, show everything, show the whole, fit to screen, 経路を表示, パスを表示, 経路を見, ルート, route, show the path, 近傍, 隣接, 周り, 周辺, neighborhood, neighbourhood, neighbors]
-related_tools: [node_search, visualization_highlight, visualization_set_viewport, visualization_reset_style, visualization_set_node_labels, analysis_shortest_path, analysis_k_shortest_paths, node_get_neighbors, node_common_neighbors, visualization_get_state]
+related_tools: [node_search, visualization_highlight, visualization_set_filter, visualization_set_viewport, visualization_reset_style, visualization_set_node_labels, analysis_shortest_path, analysis_k_shortest_paths, node_get_neighbors, node_common_neighbors, visualization_get_state]
 ---
 
 ## Look, don't cut
@@ -15,6 +15,10 @@ Extract a subgraph (`subgraph-workflow`) only when the user wants later
 analysis *restricted* to the subset ("only these", "analyse this group on its
 own", "remove the rest"). If a request could mean either, prefer the highlight;
 it is reversible with one call and loses nothing.
+
+To show only the nodes or edges whose *attributes* are in a range (degree at
+least N, weight above w), use `visualization_set_filter` (`view-filter`); the
+highlight takes node IDs.
 
 ## Choose the edges
 
