@@ -145,8 +145,9 @@ Rationale: `specification/2_Technical_Details/3_NetworkXAPI.md`.
 - **Styles persist; setting cannot clear them.** `visualization_reset_style` is
   the only way back. The highlight is a style channel; the viewport is one-shot
   and never saved (ADR 0023).
-- **Focus is a view, not an extraction.** Highlight to look; extract only to
-  change the scope of analysis.
+- **Focus is a view, not an extraction.** Highlight (node IDs) or filter
+  (attribute ranges, ADR 0054) to look; extract only to change the scope of
+  analysis. A filter stores its condition, not the matching IDs.
 - **Create, then show** (ADR 0053). `subgraph_*` never switches the view;
   only `visualization_switch_network` does, and analysis runs on what is shown.
 - **Results do not grow with the network** (ADR 0024): per-node/edge tools take
