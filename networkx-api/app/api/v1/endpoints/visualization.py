@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Any, Dict
+
+from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -49,3 +51,27 @@ def layout_preview(network_id: int, layout: str, db: Session = Depends(get_db)):
         return preview_layout(network_id, layout, db)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
+
+
+@router.get("/{network_id}/view-snapshot")
+def view_snapshot(network_id: int, db: Session = Depends(get_db)):
+    """The network's display state: styles, layout and coordinates (ADR 0028)."""
+    from app.logic.view_snapshot import capture
+
+    try:
+        return capture(network_id, db)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.post("/{network_id}/view-snapshot")
+def restore_view_snapshot(
+    network_id: int, snapshot: Dict[str, Any] = Body(...), db: Session = Depends(get_db)
+):
+    """Put a recorded display state back. Nothing is drawn (ADR 0028)."""
+    from app.logic.view_snapshot import restore
+
+    try:
+        return restore(network_id, snapshot, db)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))

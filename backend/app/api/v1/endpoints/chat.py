@@ -24,6 +24,7 @@ from app.services import (
     turn_service,
     upload_service,
     usage_report,
+    view_versions,
 )
 from app.services import llm as llm_service
 from app.services.llm import inputs, tuning
@@ -327,6 +328,53 @@ async def get_layout_preview(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@router.get("/{chat_id}/view-versions")
+def list_view_versions(
+    chat_id: int,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(database.get_db),
+):
+    """Every display the chat showed, oldest first (ADR 0028)."""
+    verify_chat_ownership(chat_id, current_user.id, db)
+    return view_versions.list_versions(db, chat_id)
+
+
+@router.get("/{chat_id}/view-versions/{number}/thumbnail")
+def get_view_version_thumbnail(
+    chat_id: int,
+    number: int,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(database.get_db),
+):
+    """A thinned copy of how version `number` looked, for a popup (ADR 0028)."""
+    verify_chat_ownership(chat_id, current_user.id, db)
+    version = view_versions.get(db, chat_id, number)
+    if version is None:
+        raise HTTPException(status_code=404, detail="View version not found")
+    return {**view_versions.describe(db, version), "thumbnail": version.thumbnail}
+
+
+@router.post("/{chat_id}/view-versions/{number}/restore")
+async def restore_view_version(
+    chat_id: int,
+    number: int,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(database.get_db),
+):
+    """Show version `number` again; it becomes a new version (ADR 0028)."""
+    verify_chat_ownership(chat_id, current_user.id, db)
+    db.commit()  # end the read transaction before the first await (ADR 0038)
+    try:
+        payload, version = await view_versions.restore(db, chat_id, number)
+    except view_versions.RestoreError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "visualization": payload,
+        "version": view_versions.describe(db, version) if version else None,
+    }
+
+
 @router.get("/{chat_id}/tunings/{tuning_id}")
 def get_parameter_tuning(
     chat_id: int,
@@ -378,6 +426,7 @@ async def apply_parameter_tuning(
     except tuning.TuningExecutionError as exc:
         db.rollback()
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    await view_versions.record(db, chat_id, "panel")
     return {
         "tuning": tuning.serialize_tuning(row, network_id),
         "changes": outcome["changes"],

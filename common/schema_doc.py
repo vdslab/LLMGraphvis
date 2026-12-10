@@ -52,7 +52,7 @@ DOMAINS: List[Tuple[str, str, Tuple[str, ...]]] = [
     (
         "会話中の入力",
         "利用者への質問（ask_user）とパラメータ調整パネル。どちらも回答を待つ間、状態を保持する。",
-        ("analysis_inputs", "parameter_tunings"),
+        ("analysis_inputs", "parameter_tunings", "view_versions"),
     ),
 ]
 

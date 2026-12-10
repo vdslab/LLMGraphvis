@@ -4,6 +4,7 @@ import { parseMessageContent } from '../../utils/parseMessageContent';
 import Disclosure from './Disclosure';
 import ToolCall from './ToolCall';
 import Markdown from './Markdown';
+import ViewRestore from './ViewRestore';
 import { interactionForExecution, interactionKey, looksJapanese } from '../../utils/chatInteraction';
 
 /**
@@ -105,6 +106,7 @@ const ChatMessage = ({
   onDiscard,
   canAnswer = false,
   detachedInteractionKey = null,
+  viewVersion = null,
 }) => {
   const blocks = useMemo(
     () => parseMessageContent(message.content),
@@ -238,6 +240,8 @@ const ChatMessage = ({
           ))}
         </Disclosure>
       )}
+
+      {viewVersion && <ViewRestore version={viewVersion} japanese={looksJapanese(message.content)} />}
     </div>
   );
 };

@@ -13,7 +13,8 @@ import InputRequest from './chat/InputRequest';
 import ParameterTuning from './chat/ParameterTuning';
 import QuickActions from './chat/QuickActions';
 import { quickActionsFor } from '../utils/quickActions';
-import { interactionKey, latestInteraction, looksJapanese } from '../utils/chatInteraction';
+import { useViewVersionStore, versionsByMessage } from '../stores/viewVersionStore';
+import { interactionKey, isUnsent, latestInteraction, looksJapanese } from '../utils/chatInteraction';
 import './chat/chat.css';
 
 // How far from the bottom still counts as "following the conversation".
@@ -49,6 +50,17 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
   const { fileInputRef, handleFileUpload } = useNetworkImport(chatId, isLoading);
 
   const [input, setInput] = useState('');
+  const { versions, loadVersions } = useViewVersionStore(useShallow((state) => ({
+    versions: state.versions,
+    loadVersions: state.load,
+  })));
+  const storedReplies = messages.filter((m) => m.id && !isUnsent(m)).length;
+  // A finished turn may have recorded a version (ADR 0028).
+  useEffect(() => {
+    if (chatId && !isLoading) loadVersions(chatId);
+  }, [chatId, isLoading, storedReplies, loadVersions]);
+  const versionOf = versionsByMessage(versions);
+  const currentVersion = versions.at(-1)?.number;
   const scrollRef = useRef(null);
   const isAtBottomRef = useRef(true);
   const [showJump, setShowJump] = useState(false);
@@ -173,7 +185,11 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
               onRelease={(held, options) => releaseHeld(held.localId, options)}
               onDiscard={(held) => discardHeld(held.localId)}
               canAnswer={interaction?.kind === 'choice'}
-              detachedInteractionKey={currentInteractionKey} />
+              detachedInteractionKey={currentInteractionKey}
+              viewVersion={(() => {
+                const version = versionOf.get(message.id);
+                return version && version.number !== currentVersion ? version : null;
+              })()} />
           ))}
 
           <TurnStatus

@@ -142,6 +142,14 @@ export const getInputRequest = (chatId, requestId) =>
 export const getLayoutPreview = (chatId, layout) =>
   api.get(`/chat/${chatId}/layout-preview`, { params: { layout } });
 
+export const listViewVersions = (chatId) => api.get(`/chat/${chatId}/view-versions`);
+
+export const getViewVersionThumbnail = (chatId, number) =>
+  api.get(`/chat/${chatId}/view-versions/${number}/thumbnail`);
+
+export const restoreViewVersion = (chatId, number) =>
+  api.post(`/chat/${chatId}/view-versions/${number}/restore`);
+
 export const getParameterTuning = (chatId, tuningId) =>
   api.get(`/chat/${chatId}/tunings/${tuningId}`);
 

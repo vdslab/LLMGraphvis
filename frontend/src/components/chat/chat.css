@@ -1513,3 +1513,78 @@
   outline: 2px solid var(--md-sys-color-primary);
   outline-offset: 2px;
 }
+
+/* ADR 0028: going back to an earlier display. Quiet until hovered. */
+.view-restore {
+  position: relative;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+.view-restore__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font: inherit;
+  font-size: 0.6875rem;
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.msg--assistant:hover .view-restore__button,
+.view-restore__button:focus-visible {
+  opacity: 1;
+}
+
+.view-restore__button:hover:not(:disabled) {
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-primary);
+}
+
+.view-restore__button:disabled {
+  cursor: progress;
+}
+
+.view-restore__number {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  opacity: 0.7;
+}
+
+.view-restore__popup {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  padding: 6px;
+  border: 1px solid var(--md-sys-color-outline-subtle);
+  border-radius: 8px;
+  background: var(--md-sys-color-surface-container-lowest);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+}
+
+.view-restore__caption {
+  margin-top: 4px;
+  font-size: 0.6875rem;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.view-thumbnail {
+  display: block;
+  border-radius: 6px;
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.view-thumbnail--loading {
+  border-radius: 6px;
+  background: var(--md-sys-color-surface-container);
+}
+
+.view-thumbnail__edges line {
+  stroke: var(--md-sys-color-outline-variant);
+  stroke-width: 0.5;
+}
