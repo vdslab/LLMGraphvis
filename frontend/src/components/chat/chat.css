@@ -883,7 +883,7 @@
 .layout-preview__edges line {
   stroke: var(--md-sys-color-outline);
   stroke-width: 0.4;
-  stroke-opacity: 0.45;
+  stroke-opacity: var(--edge-opacity, 0.45);
 }
 
 .layout-preview__nodes circle {

@@ -68,3 +68,4 @@
 | [0059](./0059-optional-gpu-backend.md) | GPU は任意の高速化とし、無い環境でも同じ結果で動かす（設計のみ） | 提案 |
 | [0060](./0060-tool-description-tooltip.md) | チャットのツール名にホバーすると、そのツールの説明の要約を出す | 採用 |
 | [0061](./0061-interaction-ui-inline-in-conversation.md) | 操作 UI を会話の流れの中に出す（タブをやめる） | 採用 |
+| [0062](./0062-layout-preview-sampling.md) | レイアウトプレビューの標本を、ネットワーク全体の形が残るように取る | 採用 |

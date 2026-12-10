@@ -51,12 +51,66 @@ def test_preview_route(db, client):
     )
 
 
-def test_snowball_sample_keeps_links_that_top_degree_would_lose():
+def test_walk_sample_spreads_beyond_the_top_hub_and_stays_connected():
     import networkx as nx
 
-    # Two stars whose centres are far apart: the top two by degree are the two
-    # centres, which share no edge; the snowball keeps one star connected.
-    G = nx.disjoint_union(nx.star_graph(5), nx.star_graph(4))
-    sample = layout_preview._snowball(G, 4)
-    assert len(sample) == 4
-    assert G.subgraph(sample).number_of_edges() == 3
+    # A big hub with a long tail of leaves, and a separate, well-knit body.
+    # Breadth first from the hub would take only its leaves (ADR 0062).
+    G = nx.star_graph(60)
+    body = nx.relabel_nodes(
+        nx.connected_watts_strogatz_graph(200, 6, 0.1, seed=1), lambda n: f"b{n}"
+    )
+    G = nx.compose(G, body)
+    G.add_edge(0, "b0")
+
+    sample = layout_preview._walk_sample(G, 60, seed=1)
+
+    assert len(sample) == 60
+    assert nx.is_connected(G.subgraph(sample))
+    # Breadth first would have taken none of the body.
+    assert sum(str(n).startswith("b") for n in sample) >= 10
+
+
+def test_walk_sample_drops_specks_and_shares_by_size():
+    import networkx as nx
+
+    big = nx.relabel_nodes(nx.cycle_graph(300), lambda n: f"a{n}")
+    mid = nx.relabel_nodes(nx.cycle_graph(100), lambda n: f"m{n}")
+    specks = [
+        nx.relabel_nodes(nx.path_graph(3), lambda n, i=i: f"s{i}-{n}")
+        for i in range(30)
+    ]
+    G = nx.union_all([big, mid, *specks])
+
+    sample = layout_preview._walk_sample(G, 100, seed=3)
+
+    assert len(sample) == 100
+    assert not any(str(n).startswith("s") for n in sample)
+    assert sum(str(n).startswith("a") for n in sample) == 75
+
+
+def test_walk_sample_is_deterministic():
+    import networkx as nx
+
+    G = nx.connected_watts_strogatz_graph(500, 4, 0.2, seed=7)
+    assert layout_preview._walk_sample(G, 80, seed=2) == layout_preview._walk_sample(
+        G, 80, seed=2
+    )
+
+
+def test_walk_sample_spends_its_budget_on_a_fragmented_network():
+    import networkx as nx
+
+    # Forty pieces of twelve: none is large, all are worth drawing whole.
+    G = nx.union_all(
+        [
+            nx.relabel_nodes(nx.cycle_graph(12), lambda n, i=i: f"p{i}-{n}")
+            for i in range(40)
+        ]
+    )
+
+    sample = layout_preview._walk_sample(G, 300, seed=0)
+
+    assert len(sample) == 300
+    pieces = [c for c in nx.connected_components(G.subgraph(sample))]
+    assert all(len(c) >= layout_preview.MIN_PIECE for c in pieces)

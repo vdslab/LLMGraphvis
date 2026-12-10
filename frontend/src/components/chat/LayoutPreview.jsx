@@ -41,6 +41,9 @@ export default function LayoutPreview({ chatId, networkId, layout, label }) {
   const { data } = state;
   const at = data ? Object.fromEntries(data.nodes.map(([id, x, y]) => [id, [sx(x), sy(y)]])) : {};
   const radius = data && data.nodes.length > 120 ? 1.2 : 2;
+  // Hundreds of overlapping lines turn a thumbnail into a grey disc; fade
+  // them as they multiply so the layout's shape stays readable (ADR 0062).
+  const edgeOpacity = data ? Math.min(0.45, 0.45 * Math.sqrt(150 / Math.max(1, data.edges.length))) : 0;
 
   return (
     <svg className="layout-preview" width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
@@ -48,7 +51,7 @@ export default function LayoutPreview({ chatId, networkId, layout, label }) {
       {!data && <rect className="layout-preview__loading" x="0" y="0" width={WIDTH} height={HEIGHT} rx="6" />}
       {data && (
         <>
-          <g className="layout-preview__edges">
+          <g className="layout-preview__edges" style={{ '--edge-opacity': edgeOpacity.toFixed(2) }}>
             {data.edges.map(([a, b]) => at[a] && at[b] && (
               <line key={`${a}-${b}`} x1={at[a][0]} y1={at[a][1]} x2={at[b][0]} y2={at[b][1]} />
             ))}

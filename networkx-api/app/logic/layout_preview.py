@@ -5,13 +5,15 @@ coordinates are not saved, the network's last layout is not touched, and the
 cache is not consulted. Choosing a preview is a call to the real `layout_*`
 tool, so tuning replay (ADR 0016) still sees what was drawn.
 
-A preview is a sketch: large networks are cut to their best-connected nodes and
-iterative layouts stop early. It shows the character of a layout (rings, groups,
-a hub-and-spoke), not the final picture.
+A preview is a sketch: large networks are sampled by a random walk that keeps
+their overall shape (ADR 0062), and iterative layouts stop early. It shows the
+character of a layout (rings, groups, a hub-and-spoke), not the final picture.
 """
 
+import random
 from typing import Any, Dict
 
+import networkx as nx
 from sqlalchemy.orm import Session
 
 from .layout import build_layout_graph
@@ -28,35 +30,90 @@ MAX_PREVIEW_EDGES = 1500
 # several side by side while the user waits.
 PREVIEW_ITERATIONS = 100
 _ITERATION_KEYS = ("iterations", "max_iter")
+# A piece of the network smaller than this, or given fewer nodes than this,
+# is left out of a sample.
+MIN_PIECE = 10
+# The sampling walk's chance, at each step, of resuming from a visited node.
+WALK_RESTART = 0.15
+# Steps the walk may take per node it should collect, before giving up.
+WALK_STEPS_PER_NODE = 200
 
 
-def _snowball(G, limit: int) -> list:
-    """Up to `limit` nodes grown outward from the hubs, breadth first.
+def _fill(sizes: list, limit: int) -> list:
+    """Split `limit` in proportion to `sizes`, no share above its size.
 
-    The top nodes by degree alone are rarely linked to each other in a large,
-    sparse network, so their thumbnail is a cloud of dots that looks the same
-    under every layout. Growing from each hub through its neighbours keeps the
-    links that give a layout its shape.
+    What a piece cannot use (it is smaller than its share) goes to the others.
     """
-    degree = dict(G.degree)
-    order = sorted(G.nodes, key=lambda n: (-degree[n], str(n)))
-    kept: dict = {}
-    for seed in order:
-        if len(kept) >= limit:
+    shares = [0] * len(sizes)
+    open_ = list(range(len(sizes)))
+    remaining = limit
+    while open_ and remaining > 0:
+        total = sum(sizes[i] for i in open_)
+        full = [i for i in open_ if remaining * sizes[i] / total >= sizes[i]]
+        if not full:
+            for i in open_:
+                shares[i] = int(remaining * sizes[i] / total)
+            # Rounding down leaves a few nodes; the largest pieces take them.
+            for i in open_[: remaining - sum(shares[i] for i in open_)]:
+                shares[i] += 1
             break
-        if seed in kept:
+        for i in full:
+            shares[i] = sizes[i]
+            remaining -= sizes[i]
+        open_ = [i for i in open_ if i not in full]
+    return shares
+
+
+def _shares(pieces: list, limit: int) -> list:
+    """Nodes to draw from each piece of the network, largest piece first.
+
+    Pieces too small to show a shape are left out, and so is any piece whose
+    share would be one: a thumbnail whose edges are full of tiny islands
+    squeezes the network's main body into its middle (ADR 0062).
+    """
+    pieces = [p for p in pieces if len(p) >= MIN_PIECE] or list(pieces[:1])
+    while True:
+        shares = _fill([len(p) for p in pieces], limit)
+        if len(pieces) == 1 or shares[-1] >= MIN_PIECE:
+            return list(zip(pieces, shares))
+        pieces.pop()
+
+
+def _walk_sample(G, limit: int, seed: int = 0) -> list:
+    """Up to `limit` nodes that keep the shape of the whole network (ADR 0062).
+
+    Breadth first from the top hub collects one hub's surroundings, which draw
+    as a tree under every layout. A random walk spreads through the network
+    instead and stays connected; restarting from a node it has already visited
+    (rather than from the start) keeps it from circling one neighbourhood.
+    Each connected piece gets its share, so the sample is as fragmented as the
+    network and no more.
+    """
+    rng = random.Random(seed)
+    pieces = sorted(
+        nx.connected_components(G), key=lambda c: (-len(c), min(map(str, c)))
+    )
+    kept: list = []
+    for piece, share in _shares(pieces, limit):
+        if share >= len(piece):
+            kept.extend(sorted(piece, key=str))
             continue
-        queue = [seed]
-        kept[seed] = None
-        while queue and len(kept) < limit:
-            node = queue.pop(0)
-            for neighbour in sorted(G[node], key=lambda n: (-degree[n], str(n))):
-                if neighbour not in kept:
-                    kept[neighbour] = None
-                    queue.append(neighbour)
-                    if len(kept) >= limit:
-                        break
-    return list(kept)
+        sub = G.subgraph(piece)
+        start = max(sub.nodes, key=lambda n: (sub.degree[n], str(n)))
+        visited = {start: None}
+        order = [start]
+        current = start
+        for _ in range(WALK_STEPS_PER_NODE * share):
+            if len(order) >= share:
+                break
+            if rng.random() < WALK_RESTART:
+                current = rng.choice(order)
+            current = rng.choice(sorted(sub[current], key=str))
+            if current not in visited:
+                visited[current] = None
+                order.append(current)
+        kept.extend(order)
+    return kept
 
 
 def preview_layout(network_id: int, layout_name: str, db: Session) -> Dict[str, Any]:
@@ -68,7 +125,7 @@ def preview_layout(network_id: int, layout_name: str, db: Session) -> Dict[str, 
         raise ValueError(f"Network {network_id} has no nodes.")
     sampled = total > MAX_PREVIEW_NODES
     if sampled:
-        G = G.subgraph(_snowball(G, MAX_PREVIEW_NODES)).copy()
+        G = G.subgraph(_walk_sample(G, MAX_PREVIEW_NODES, seed=network_id)).copy()
 
     params, _ = spec.tuned(G, profile_graph(G, weight_attribute))
     for key in _ITERATION_KEYS:
