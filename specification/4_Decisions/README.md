@@ -60,3 +60,4 @@
 | [0051](./0051-rest-only-where-called.md) | REST の入口は呼び出し元のあるものだけ残し、エラーの規約はツール側に置く | 採用 |
 | [0052](./0052-analysis-results-as-attributes.md) | 分析の結果はノードとエッジの属性として保存し、可視化に使えるようにする | 採用 |
 | [0053](./0053-create-and-show-are-separate-tools.md) | サブグラフを作るツールと表示するツールを分ける | 採用 |
+| [0054](./0054-view-filter-and-edge-threshold.md) | 属性の範囲で絞り込む表示フィルターを置き、抽出と同じ条件で使えるようにする | 採用 |
