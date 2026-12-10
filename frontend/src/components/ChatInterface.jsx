@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { ArrowDown } from 'lucide-react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useChatStore } from '../stores/chatStore';
 import { useNetworkStore } from '../stores/networkStore';
 import { useNetworkImport } from '../hooks/useNetworkImport';
@@ -9,8 +9,6 @@ import ModelSelector from './ModelSelector';
 import ChatMessage from './chat/ChatMessage';
 import TurnStatus from './chat/TurnStatus';
 import Composer from './chat/Composer';
-import InputRequest from './chat/InputRequest';
-import ParameterTuning from './chat/ParameterTuning';
 import QuickActions from './chat/QuickActions';
 import { quickActionsFor } from '../utils/quickActions';
 import { useViewVersionStore, versionsByMessage } from '../stores/viewVersionStore';
@@ -22,6 +20,9 @@ import './chat/chat.css';
 // How far from the bottom still counts as "following the conversation".
 const AT_BOTTOM_PX = 60;
 const SHOW_JUMP_PX = 140;
+// How long a newly offered UI is held in view while the list settles.
+const HOLD_INTERACTION_MS = 1200;
+const USER_SCROLL_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
 
 const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
   const {
@@ -68,27 +69,77 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
   const scrollRef = useRef(null);
   const isAtBottomRef = useRef(true);
   const [showJump, setShowJump] = useState(false);
-  const [activeView, setActiveView] = useState('conversation');
+  // 'above' / 'below' while the active UI is out of sight, otherwise null.
+  const [interactionOffscreen, setInteractionOffscreen] = useState(null);
   const seenInteraction = useRef(null);
+  // Whether the last render had no messages, i.e. the chat is just opening.
+  const wasEmpty = useRef(true);
   const interaction = latestInteraction(messages);
   const currentInteractionKey = interactionKey(interaction);
   const japaneseInteraction = looksJapanese(interaction?.data.question);
   // Typing while a question is on screen answers it (ADR 0039); a message
   // written during the turn was not, and is held instead.
   const answering = interaction?.kind === 'choice' && !isLoading;
-  const interactionLabel = interaction?.kind === 'choice'
-    ? (japaneseInteraction ? '選択' : 'Choice')
-    : (japaneseInteraction ? '調整' : 'Adjust');
+  const jumpToInteractionLabel = interaction?.kind === 'choice'
+    ? (japaneseInteraction ? '質問へ' : 'To the question')
+    : (japaneseInteraction ? '調整パネルへ' : 'To the adjustment');
 
-  useEffect(() => {
-    if (currentInteractionKey && currentInteractionKey !== seenInteraction.current) {
-      seenInteraction.current = currentInteractionKey;
-      setActiveView('interaction');
-    } else if (!currentInteractionKey) {
-      seenInteraction.current = null;
-      setActiveView('conversation');
+  // Whether the UI the reply is waiting on is out of sight, above or below.
+  const checkInteractionVisible = useCallback(() => {
+    const el = scrollRef.current;
+    const target = el?.querySelector('[data-active-interaction]');
+    if (!el || !target) {
+      setInteractionOffscreen(null);
+      return;
     }
-  }, [currentInteractionKey]);
+    const view = el.getBoundingClientRect();
+    const box = target.getBoundingClientRect();
+    if (box.bottom < view.top + 24) setInteractionOffscreen('above');
+    else if (box.top > view.bottom - 24) setInteractionOffscreen('below');
+    else setInteractionOffscreen(null);
+  }, []);
+
+  // Where the UI's top sits 12px below the top of the list, or the bottom
+  // if the list ends sooner: a tall panel scrolled to the bottom would hide
+  // the question it starts with.
+  const interactionTop = () => {
+    const el = scrollRef.current;
+    const target = el?.querySelector('[data-active-interaction]');
+    if (!el || !target) return null;
+    const offset = target.getBoundingClientRect().top - el.getBoundingClientRect().top;
+    return Math.min(el.scrollTop + offset - 12, el.scrollHeight - el.clientHeight);
+  };
+
+  const scrollToInteraction = useCallback((behavior = 'smooth') => {
+    const el = scrollRef.current;
+    const top = interactionTop();
+    if (top === null) return;
+    isAtBottomRef.current = top >= el.scrollHeight - el.clientHeight - AT_BOTTOM_PX;
+    el.scrollTo({ top, behavior });
+  }, []);
+
+  // The list keeps changing height for a moment after a UI arrives (folded
+  // blocks, formulas, a panel loading its state), which moves the target.
+  // Hold it in place briefly, unless the user takes over the scroll.
+  const holdInteractionInView = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return () => {};
+    let frame = 0;
+    const until = performance.now() + HOLD_INTERACTION_MS;
+    const release = () => {
+      cancelAnimationFrame(frame);
+      USER_SCROLL_EVENTS.forEach((type) => el.removeEventListener(type, release));
+    };
+    const step = () => {
+      const top = interactionTop();
+      if (top !== null && Math.abs(el.scrollTop - top) > 1) scrollToInteraction('instant');
+      if (performance.now() < until) frame = requestAnimationFrame(step);
+      else release();
+    };
+    USER_SCROLL_EVENTS.forEach((type) => el.addEventListener(type, release, { passive: true }));
+    step();
+    return release;
+  }, [scrollToInteraction]);
 
   const scrollToBottom = useCallback((behavior = 'smooth') => {
     const el = scrollRef.current;
@@ -101,6 +152,7 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
     isAtBottomRef.current = distance < AT_BOTTOM_PX;
     setShowJump(distance > SHOW_JUMP_PX);
+    checkInteractionVisible();
   };
 
   // Follow new content only while the user is already at the bottom — reading
@@ -110,6 +162,23 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
     const last = messages[messages.length - 1];
     if (isAtBottomRef.current || last?.role === 'user') scrollToBottom();
   }, [messages, thinkingMessage, progressSteps, runningTool, isLoading, scrollToBottom]);
+
+  // A newly offered UI is shown where it was offered, in the conversation
+  // (ADR 0061). Someone following along is taken to it; someone reading
+  // back is offered a button instead. Runs after the follow effect above.
+  useEffect(() => {
+    // A chat that has just opened has no reading position to keep, and the
+    // follow effect's smooth scroll may already have reported one.
+    const opening = wasEmpty.current;
+    wasEmpty.current = messages.length === 0;
+    if (currentInteractionKey && currentInteractionKey !== seenInteraction.current) {
+      seenInteraction.current = currentInteractionKey;
+      if (opening || isAtBottomRef.current) holdInteractionInView();
+    } else if (!currentInteractionKey) {
+      seenInteraction.current = null;
+    }
+    checkInteractionVisible();
+  }, [currentInteractionKey, messages, holdInteractionInView, checkInteractionVisible]);
 
   const handleSend = async (event) => {
     event.preventDefault();
@@ -124,7 +193,6 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
     // request is in flight, and a composer that empties on Enter is the whole
     // point of not blocking on the turn.
     setInput('');
-    setActiveView('conversation');
     onMessageSent?.();
     sendMessage(content, answering ? { input_request_id: interaction.data.id } : null);
   };
@@ -132,7 +200,6 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
   const queuedCount = messages.filter((m) => m.status === 'queued').length;
   const quickActions = isLoading ? [] : quickActionsFor(messages);
   const pickQuickAction = (action) => {
-    setActiveView('conversation');
     onMessageSent?.();
     sendMessage(action.message);
   };
@@ -147,21 +214,6 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
         </div>
       </div>
 
-      {interaction && (
-        <div className="chat__tabs" role="tablist" aria-label="Chat panel view">
-          <button type="button" role="tab" id="chat-conversation-tab"
-            aria-controls="chat-conversation-panel" aria-selected={activeView === 'conversation'}
-            onClick={() => setActiveView('conversation')}>
-            {japaneseInteraction ? '会話' : 'Chat'}
-          </button>
-          <button type="button" role="tab" id="chat-interaction-tab"
-            aria-controls="chat-interaction-panel" aria-selected={activeView === 'interaction'}
-            onClick={() => setActiveView('interaction')}>
-            {interactionLabel}
-          </button>
-        </div>
-      )}
-
       <input
         type="file"
         ref={fileInputRef}
@@ -172,11 +224,7 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
 
       <div className="chat__body">
         <div className={hasRail ? 'chat__scroll chat__scroll--with-rail' : 'chat__scroll'}
-          id="chat-conversation-panel"
-          role={interaction ? 'tabpanel' : undefined}
-          aria-labelledby={interaction ? 'chat-conversation-tab' : undefined}
-          ref={scrollRef} onScroll={handleScroll}
-          style={{ display: activeView === 'conversation' ? undefined : 'none' }}>
+          ref={scrollRef} onScroll={handleScroll}>
           {messages.length === 0 && !isLoading && (
             <div className="chat__empty">
               {nodes.length > 0
@@ -191,7 +239,7 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
               onRelease={(held, options) => releaseHeld(held.localId, options)}
               onDiscard={(held) => discardHeld(held.localId)}
               canAnswer={interaction?.kind === 'choice'}
-              detachedInteractionKey={currentInteractionKey}
+              activeInteractionKey={currentInteractionKey}
               viewVersion={(() => {
                 const version = versionOf.get(message.id);
                 return version && version.number !== currentVersion ? version : null;
@@ -206,25 +254,20 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
           />
         </div>
 
-        {interaction && activeView === 'interaction' && (
-          <div className="chat__interaction-scroll" id="chat-interaction-panel"
-            role="tabpanel" aria-labelledby="chat-interaction-tab"
-            aria-label={interactionLabel}>
-            {interaction.kind === 'choice'
-              ? <InputRequest request={interaction.data} />
-              : <ParameterTuning tuning={interaction.data} />}
-            <button type="button" className="chat__back-to-conversation"
-              onClick={() => setActiveView('conversation')}>
-              {japaneseInteraction ? 'チャットで答える' : 'Reply in chat instead'}
-            </button>
-          </div>
-        )}
+        <ConversationRail marks={marks} scrollRef={scrollRef} japanese={looksJapanese(messages.find((m) => m.role === 'user')?.content)} />
 
-        {activeView === 'conversation' && (
-          <ConversationRail marks={marks} scrollRef={scrollRef} japanese={looksJapanese(messages.find((m) => m.role === 'user')?.content)} />
-        )}
-
-        {showJump && activeView === 'conversation' && (
+        {interaction && interactionOffscreen ? (
+          <button
+            type="button"
+            className="chat__jump chat__jump--interaction"
+            onClick={() => scrollToInteraction()}
+          >
+            {interactionOffscreen === 'above'
+              ? <ArrowUp size={14} aria-hidden />
+              : <ArrowDown size={14} aria-hidden />}
+            {jumpToInteractionLabel}
+          </button>
+        ) : showJump && (
           <button
             type="button"
             className="chat__jump"
@@ -236,10 +279,8 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
         )}
       </div>
 
-      {activeView === 'conversation' && (
-        <QuickActions actions={quickActions} faded={Boolean(input.trim())} onPick={pickQuickAction} />
-      )}
-      {activeView === 'conversation' && <Composer
+      <QuickActions actions={quickActions} faded={Boolean(input.trim())} onPick={pickQuickAction} />
+      <Composer
         value={input}
         onChange={setInput}
         onSubmit={handleSend}
@@ -250,7 +291,7 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
         busy={isLoading}
         answering={answering}
         japanese={looksJapanese(interaction?.data.question)}
-      />}
+      />
     </div>
   );
 };

@@ -23,11 +23,9 @@ test('register, upload, render, reconnect, tune and export', async ({ page }, te
   if (mobile) await page.getByRole('button', { name: 'Chat', exact: true }).click();
   await page.getByPlaceholder('Ask about this network…').fill('Show spring layout and parameter tuning');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(page.getByRole('tab', { name: 'Adjust', exact: true })).toBeVisible();
-  await page.getByRole('tab', { name: 'Chat', exact: true }).click();
+  // The panel sits in the conversation, next to the reply (ADR 0061).
   await expect(page.getByText('Regression ready.', { exact: false })).toBeVisible();
   await expect(page.locator('.katex')).toBeVisible();
-  await page.getByRole('tab', { name: 'Adjust', exact: true }).click();
   const panel = page.getByRole('region', { name: 'Spring spacing' });
   await expect(panel).toBeVisible();
   await panel.getByRole('spinbutton').fill('0.8');
@@ -36,9 +34,7 @@ test('register, upload, render, reconnect, tune and export', async ({ page }, te
   await applied;
   await page.reload(); // SSE and stored messages must recover together.
   if (mobile) await page.getByRole('button', { name: 'Chat', exact: true }).click();
-  await page.getByRole('tab', { name: 'Chat', exact: true }).click();
   await expect(page.getByText('Regression ready.', { exact: false })).toBeVisible();
-  await page.getByRole('tab', { name: 'Adjust', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Spring spacing' }).getByRole('spinbutton')).toHaveValue('0.8');
   if (mobile) {
     await page.screenshot({ path: testInfo.outputPath('chat.png'), fullPage: true });

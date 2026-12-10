@@ -177,7 +177,7 @@ describe('ChatInterface', () => {
         expect(screen.queryByTitle('Upload GraphML')).not.toBeInTheDocument();
     });
 
-    it('opens a new choice separately from the conversation and allows a chat reply', () => {
+    it('shows a new choice inside the conversation and allows a chat reply', () => {
         setStore({ messages: [{
             id: 10,
             role: 'assistant',
@@ -187,14 +187,14 @@ describe('ChatInterface', () => {
                 result: { input_request: { id: 'question-1' } },
             }],
         }] });
-        render(<ChatInterface />);
+        const { container } = render(<ChatInterface />);
 
-        expect(screen.getByRole('tab', { name: 'Choice' })).toHaveAttribute('aria-selected', 'true');
-        expect(screen.getByText('Choice form question-1')).toBeInTheDocument();
-
-        fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+        // No tabs: the form and the explanation are on screen together (ADR 0061).
+        expect(screen.queryByRole('tab')).not.toBeInTheDocument();
         expect(screen.getByText('Choose how to continue.')).toBeInTheDocument();
-        expect(screen.queryByText('Choice form question-1')).not.toBeInTheDocument();
+        expect(screen.getByText('Choice form question-1')).toBeInTheDocument();
+        expect(container.querySelector('[data-active-interaction]'))
+            .toHaveTextContent('Choice form question-1');
 
         // Typing with the question on screen answers it, by its id (ADR 0039).
         const input = screen.getByPlaceholderText('Answer the question…');
@@ -205,7 +205,7 @@ describe('ChatInterface', () => {
         );
     });
 
-    it('opens a new tuning panel in the same chat area', () => {
+    it('shows a new tuning panel inside the conversation', () => {
         setStore({ messages: [{
             id: 11,
             role: 'assistant',
@@ -215,11 +215,55 @@ describe('ChatInterface', () => {
                 result: { parameter_tuning: { id: 'tuning-1' } },
             }],
         }] });
+        const { container } = render(<ChatInterface />);
+
+        expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+        expect(screen.getByText('Adjust the layout.')).toBeInTheDocument();
+        expect(container.querySelector('[data-active-interaction]'))
+            .toHaveTextContent('Tuning panel tuning-1');
+    });
+
+    it('keeps an unplaced active panel out of the folded actions list', () => {
+        setStore({ messages: [{
+            id: 12,
+            role: 'assistant',
+            content: 'Adjust the layout.',
+            tool_executions: [{
+                tool_name: 'offer_parameter_tuning', status: 'completed',
+                result: { parameter_tuning: { id: 'tuning-2' } },
+            }],
+        }] });
         render(<ChatInterface />);
 
-        expect(screen.getByRole('tab', { name: 'Adjust' })).toHaveAttribute('aria-selected', 'true');
-        expect(screen.getByText('Tuning panel tuning-1')).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Reply in chat instead' }));
-        expect(screen.getByText('Adjust the layout.')).toBeInTheDocument();
+        expect(screen.getByText('Tuning panel tuning-2')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Actions/ })).not.toBeInTheDocument();
+    });
+
+    it('marks only the latest reply\'s UI as active', () => {
+        setStore({ messages: [
+            {
+                id: 20, role: 'assistant',
+                content: '<tool_execution_marker index="0"/>First.',
+                tool_executions: [{
+                    tool_name: 'ask_user', status: 'completed',
+                    result: { input_request: { id: 'old-question' } },
+                }],
+            },
+            { id: 21, role: 'user', content: 'a' },
+            {
+                id: 22, role: 'assistant',
+                content: '<tool_execution_marker index="0"/>Second.',
+                tool_executions: [{
+                    tool_name: 'ask_user', status: 'completed',
+                    result: { input_request: { id: 'new-question' } },
+                }],
+            },
+        ] });
+        const { container } = render(<ChatInterface />);
+
+        expect(screen.getByText('Choice form old-question')).toBeInTheDocument();
+        const active = container.querySelectorAll('[data-active-interaction]');
+        expect(active).toHaveLength(1);
+        expect(active[0]).toHaveTextContent('Choice form new-question');
     });
 });

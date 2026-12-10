@@ -105,7 +105,7 @@ const ChatMessage = ({
   onRelease,
   onDiscard,
   canAnswer = false,
-  detachedInteractionKey = null,
+  activeInteractionKey = null,
   viewVersion = null,
   railKey = undefined,
 }) => {
@@ -118,13 +118,15 @@ const ChatMessage = ({
   const inlineToolIndexes = new Set(
     blocks.filter((b) => b.type === 'tool').map((b) => b.index),
   );
+  const isActive = (e) => Boolean(activeInteractionKey)
+    && interactionKey(interactionForExecution(e)) === activeInteractionKey;
+  const unplaced = executions.filter(
+    (e, idx) => !inlineToolIndexes.has(idx) && !isRetriedAskUserFailure(e, executions, idx),
+  );
+  // An unplaced active UI must not end up folded away under "Actions".
+  const activeOrphan = unplaced.find(isActive);
   const orphanExecutions = [
-    ...executions.filter(
-      (e, idx) =>
-        !inlineToolIndexes.has(idx) &&
-        !(detachedInteractionKey && interactionKey(interactionForExecution(e)) === detachedInteractionKey) &&
-        !isRetriedAskUserFailure(e, executions, idx),
-    ),
+    ...unplaced.filter((e) => !isActive(e)),
     ...(executions.length ? [] : legacyExecutions(message.meta_data)),
   ];
 
@@ -216,8 +218,14 @@ const ChatMessage = ({
             if (isRetriedAskUserFailure(execution, executions, block.index)) {
               return null;
             }
-            if (detachedInteractionKey && interactionKey(interactionForExecution(execution)) === detachedInteractionKey) {
-              return null;
+            // The UI the latest reply is waiting on stays in the flow, marked
+            // so the panel can bring it into view (ADR 0061).
+            if (isActive(execution)) {
+              return (
+                <div key={idx} className="msg__active-interaction" data-active-interaction>
+                  <ToolCall execution={execution} />
+                </div>
+              );
             }
             return <ToolCall key={idx} execution={execution} />;
           }
@@ -240,6 +248,12 @@ const ChatMessage = ({
             <ToolCall key={idx} execution={execution} />
           ))}
         </Disclosure>
+      )}
+
+      {activeOrphan && (
+        <div className="msg__active-interaction" data-active-interaction>
+          <ToolCall execution={activeOrphan} />
+        </div>
       )}
 
       {viewVersion && <ViewRestore version={viewVersion} japanese={looksJapanese(message.content)} />}
