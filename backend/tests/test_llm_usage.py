@@ -64,6 +64,14 @@ def test_announced_price_change_applies_from_its_date():
     assert after == pytest.approx(4.00 + 20.00)
 
 
+def test_gemini_38_flash_is_priced_at_vertex_rates_from_2026_12_10():
+    usage = UsageData(input_tokens=1_000_000, output_tokens=1_000_000)
+    before = estimate_cost_usd("gemini-3.8-flash", usage, on=date(2026, 12, 9))
+    after = estimate_cost_usd("gemini-3.8-flash", usage, on=date(2026, 12, 10))
+    assert before == pytest.approx(0.75 + 3.75)
+    assert after == pytest.approx(1.50 + 7.50)
+
+
 def test_long_context_rate_is_chosen_per_call():
     # gemini-3.1-pro-preview: 2 / 12 up to 200k prompt tokens, 4 / 18 above.
     turn = TurnUsage()

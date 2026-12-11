@@ -16,11 +16,13 @@ A model's rate depends on two more things (ADR 0043):
 - **How long the prompt is.** Some models charge more above a prompt size. That
   is decided per request, so a turn is priced call by call from `TurnUsage.calls`.
 
-Rates are list prices per 1M tokens from each provider's pricing page
-(Anthropic first-party API, Google AI Studio paid tier, OpenAI standard tier),
-checked on 2026-10-27 (Gemini 4 Carbon, Hydrogen and Neon on 2026-11-27; no
-long-context rate is entered for the Gemini 4 models). Re-check them when a
-model is added. Vertex AI routing is assumed to bill at the same rates. Gemini
+Rates are list prices per 1M tokens. Anthropic (first-party API) and OpenAI
+(standard tier) come from their pricing pages, checked on 2026-10-27. Gemini
+rates are Vertex AI's standard (online) rates on the global endpoint, which is
+how this app calls Gemini (ADR 0063); `scripts/check_gemini_pricing.py` lists
+where they differ from Google's Cloud Billing Catalog, last run 2026-12-11.
+Off-peak rates are not used, and no long-context rate is entered for the
+Gemini 4 models. Re-check the rates when a model is added. Gemini
 context-cache storage, billed per hour, is not included.
 """
 
@@ -67,8 +69,12 @@ _GEMINI_4_PRO = (
     Price(Rates(2.00, 10.00, cached_input=0.10)),
     Price(Rates(4.00, 20.00, cached_input=0.20), since=date(2026, 12, 1)),
 )
-_GEMINI_FLASH = Price(Rates(0.75, 3.75, cached_input=0.075))
-_GEMINI_FLASH_2027 = Price(Rates(1.50, 7.50, cached_input=0.15), since=date(2027, 1, 1))
+# Vertex AI's catalog bills Gemini 3.8 Flash at 1.50 / 7.50 from 2026-12-10;
+# the earlier rate is the one this table used before (ADR 0063).
+_GEMINI_FLASH = (
+    Price(Rates(0.75, 3.75, cached_input=0.075)),
+    Price(Rates(1.50, 7.50, cached_input=0.15), since=date(2026, 12, 10)),
+)
 # OpenAI publishes no long-context cached rate; it is assumed to double like
 # the other two.
 _OPENAI_LONG_ABOVE = 272_000
@@ -108,8 +114,8 @@ MODEL_PRICING: Dict[str, Tuple[Price, ...]] = {
     "gemini-4-carbon": _GEMINI_4_PRO,
     "gemini-4-hydrogen": (Price(Rates(1.50, 7.50, cached_input=0.075)),),
     "gemini-4-neon": (Price(Rates(3.00, 15.00, cached_input=0.15)),),
-    "gemini-3.8-flash": (_GEMINI_FLASH, _GEMINI_FLASH_2027),
-    "gemini-3.6-flash": (_GEMINI_FLASH, _GEMINI_FLASH_2027),
+    "gemini-3.8-flash": _GEMINI_FLASH,
+    "gemini-3.6-flash": _GEMINI_FLASH,
     "gemini-3.5-flash-lite": (Price(Rates(0.30, 2.50, cached_input=0.03)),),
     "gemini-3.1-flash-lite": (Price(Rates(0.25, 1.50, cached_input=0.025)),),
     "gemini-3.1-pro-preview": (
