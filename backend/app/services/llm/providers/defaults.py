@@ -3,7 +3,8 @@
 from datetime import date, datetime, timezone
 from typing import Dict, Optional, Tuple
 
-DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+# Same Vertex AI rate as Gemini 3.8 Flash, one generation newer (ADR 0063).
+DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
 DEFAULT_CLAUDE_MODEL = "claude-opus-5-5"
 DEFAULT_OPENAI_MODEL = "gpt-5.6-sol"
 

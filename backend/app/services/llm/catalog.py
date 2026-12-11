@@ -25,10 +25,10 @@ PROVIDER_CATALOG: List[Dict[str, Any]] = [
         "id": "google",
         "label": "Google Gemini",
         "models": [
+            {"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen"},
             {"id": "gemini-3.8-flash", "label": "Gemini 3.8 Flash"},
             {"id": "gemini-4-carbon", "label": "Gemini 4 Carbon"},
             {"id": "gemini-4-argon", "label": "Gemini 4 Argon"},
-            {"id": "gemini-4-hydrogen", "label": "Gemini 4 Hydrogen"},
             {"id": "gemini-4-neon", "label": "Gemini 4 Neon (Preview)"},
             {"id": "gemini-3.1-pro-preview", "label": "Gemini 3.1 Pro (Preview)"},
             {"id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash-Lite"},

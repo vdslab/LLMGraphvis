@@ -27,8 +27,8 @@ def provider(monkeypatch):
         return GoogleGenAIProvider()
 
 
-def test_gemini_38_is_default_and_uses_native_thinking(provider):
-    assert provider.model_name == "gemini-3.8-flash"
+def test_gemini_4_hydrogen_is_default_and_uses_native_thinking(provider):
+    assert provider.model_name == "gemini-4-hydrogen"
     assert provider.thinking_level == "medium"
     assert provider.supports_native_thinking is True
 
