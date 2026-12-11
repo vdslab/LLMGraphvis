@@ -69,3 +69,4 @@
 | [0060](./0060-tool-description-tooltip.md) | チャットのツール名にホバーすると、そのツールの説明の要約を出す | 採用 |
 | [0061](./0061-interaction-ui-inline-in-conversation.md) | 操作 UI を会話の流れの中に出す（タブをやめる） | 採用 |
 | [0062](./0062-layout-preview-sampling.md) | レイアウトプレビューの標本を、ネットワーク全体の形が残るように取る | 採用 |
+| [0063](./0063-vertex-pricing-and-hydrogen-default.md) | Gemini の単価は Vertex の料金表を正とし、既定モデルを Gemini 4 Hydrogen にする | 採用 |
