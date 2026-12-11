@@ -433,6 +433,13 @@ generate() 呼び出しごとの内訳を `calls` に持つ。エラーや空応
 長文脈の割増は単価表に期間と境界として書き、ターンの合計ではなく 1 リクエストずつ
 段階を選ぶ（ADR [0043](../4_Decisions/0043-model-generations-and-pricing.md)）。
 
+Gemini の単価は、このアプリが実際に呼ぶ Vertex の global エンドポイントの通常単価を
+正とする。AI Studio の単価と同じとみなしていた結果、Gemini 3.8 Flash のコストを半分に
+見積もっていたためである。単価表は実行時には書き換えず、`pricing_check.py` で Google
+の Billing Catalog との差を出し、人が確かめてから直す。取得できるのは現在の単価だけで
+値上げの予告を表せないうえ、いつどの単価で記録したかを履歴に残すためである（ADR
+[0063](../4_Decisions/0063-vertex-pricing-and-hydrogen-default.md)）。
+
 ### 1.4.5. ネットワークの構造定義
 
 `networks` およびその属性テーブルの構造については **[4. データベーススキーマ仕様](./4_Database.md)** を参照。
