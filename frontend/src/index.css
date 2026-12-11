@@ -5,20 +5,20 @@
 
   /* --- Color Roles (Light Scheme) ---------------------------------------- */
   /* Primary: Expressive Vibrant Indigo/Blue */
-  --md-sys-color-primary: #3454d1;
+  --md-sys-color-primary: #2b59c3;
   --md-sys-color-on-primary: #ffffff;
-  --md-sys-color-primary-container: #dce1ff;
-  --md-sys-color-on-primary-container: #001552;
-  --md-sys-color-primary-hover: #2643bc;
+  --md-sys-color-primary-container: #e8eefb;
+  --md-sys-color-on-primary-container: #16306e;
+  --md-sys-color-primary-hover: #224aa8;
 
   /* Secondary: Coordinating Calm Slate */
-  --md-sys-color-secondary: #585e71;
+  --md-sys-color-secondary: #5c5f66;
   --md-sys-color-on-secondary: #ffffff;
-  --md-sys-color-secondary-container: #dce2f9;
-  --md-sys-color-on-secondary-container: #151b2c;
+  --md-sys-color-secondary-container: #ececee;
+  --md-sys-color-on-secondary-container: #1c1d20;
 
   /* Tertiary: Warm Expressive Accent (Lilac / Plum) */
-  --md-sys-color-tertiary: #735471;
+  --md-sys-color-tertiary: #6b6470;
   --md-sys-color-on-tertiary: #ffffff;
   --md-sys-color-tertiary-container: #fed7f9;
   --md-sys-color-on-tertiary-container: #2b122c;
@@ -39,21 +39,21 @@
   --md-sys-color-on-warning-container: #2b1700;
 
   /* Surfaces: 5-level Tonal Elevation Containers */
-  --md-sys-color-surface: #fbfcfe;
-  --md-sys-color-on-surface: #1a1c1e;
-  --md-sys-color-surface-variant: #e2e2ec;
-  --md-sys-color-on-surface-variant: #44464f;
+  --md-sys-color-surface: #fcfcfc;
+  --md-sys-color-on-surface: #1c1d20;
+  --md-sys-color-surface-variant: #e6e6e8;
+  --md-sys-color-on-surface-variant: #4a4c52;
 
   --md-sys-color-surface-container-lowest: #ffffff;
-  --md-sys-color-surface-container-low: #f5f6fa;
-  --md-sys-color-surface-container: #eff1f5;
-  --md-sys-color-surface-container-high: #e9ebf0;
-  --md-sys-color-surface-container-highest: #e3e5ea;
+  --md-sys-color-surface-container-low: #f7f7f8;
+  --md-sys-color-surface-container: #f1f1f3;
+  --md-sys-color-surface-container-high: #ebebed;
+  --md-sys-color-surface-container-highest: #e4e4e7;
 
   /* Outlines & Dividers */
-  --md-sys-color-outline: #757780;
-  --md-sys-color-outline-variant: #c5c6d0;
-  --md-sys-color-outline-subtle: rgba(117, 119, 128, 0.16);
+  --md-sys-color-outline: #7b7d84;
+  --md-sys-color-outline-variant: #d4d4d8;
+  --md-sys-color-outline-subtle: rgba(24, 24, 27, 0.08);
 
   /* Inverse */
   --md-sys-color-inverse-surface: #2f3033;
@@ -78,10 +78,10 @@
   --md-sys-shape-none: 0px;
   --md-sys-shape-xs: 4px;
   --md-sys-shape-sm: 8px;
-  --md-sys-shape-md: 12px;
-  --md-sys-shape-lg: 16px;
-  --md-sys-shape-xl: 24px;
-  --md-sys-shape-xxl: 28px;
+  --md-sys-shape-md: 8px;
+  --md-sys-shape-lg: 10px;
+  --md-sys-shape-xl: 12px;
+  --md-sys-shape-xxl: 14px;
   --md-sys-shape-full: 9999px;
 
   /* Legacy Radius Aliases */
@@ -94,11 +94,11 @@
 
   /* --- M3 Tonal & Ambient Elevation Shadows ------------------------------ */
   --md-sys-elevation-0: none;
-  --md-sys-elevation-1: 0 1px 3px 1px rgba(0, 20, 50, 0.05), 0 1px 2px 0 rgba(0, 20, 50, 0.03);
-  --md-sys-elevation-2: 0 2px 6px 2px rgba(0, 20, 50, 0.06), 0 1px 2px 0 rgba(0, 20, 50, 0.03);
-  --md-sys-elevation-3: 0 4px 14px 3px rgba(0, 20, 50, 0.07), 0 1px 3px 0 rgba(0, 20, 50, 0.03);
-  --md-sys-elevation-4: 0 6px 20px 4px rgba(0, 20, 50, 0.08), 0 2px 5px 0 rgba(0, 20, 50, 0.04);
-  --md-sys-elevation-5: 0 8px 28px 6px rgba(0, 20, 50, 0.09), 0 3px 8px 0 rgba(0, 20, 50, 0.04);
+  --md-sys-elevation-1: 0 1px 2px rgba(16, 16, 20, 0.05);
+  --md-sys-elevation-2: 0 2px 8px rgba(16, 16, 20, 0.06), 0 1px 2px rgba(16, 16, 20, 0.04);
+  --md-sys-elevation-3: 0 6px 16px rgba(16, 16, 20, 0.08), 0 1px 3px rgba(16, 16, 20, 0.04);
+  --md-sys-elevation-4: 0 10px 24px rgba(16, 16, 20, 0.10), 0 2px 5px rgba(16, 16, 20, 0.04);
+  --md-sys-elevation-5: 0 14px 32px rgba(16, 16, 20, 0.12), 0 3px 8px rgba(16, 16, 20, 0.05);
 
   /* Legacy Shadows Aliases */
   --shadow-sm: var(--md-sys-elevation-1);
@@ -124,9 +124,9 @@
   --md-sys-motion-duration-long: 400ms;
 
   /* --- Typography Families ---------------------------------------------- */
-  --font-family-brand: 'Outfit', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --font-family-plain: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-family-code: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, Courier, monospace;
+  --font-family-brand: 'Inter', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
+  --font-family-plain: 'Inter', 'Noto Sans JP', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', sans-serif;
+  --font-family-code: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
 }
 
 /* ==========================================================================
@@ -160,13 +160,13 @@ h1, h2, h3, h4, h5, h6 {
   margin-bottom: var(--spacing-sm);
   color: var(--md-sys-color-on-surface);
   font-family: var(--font-family-brand);
-  font-weight: 700;
-  line-height: 1.2;
+  font-weight: 600;
+  line-height: 1.25;
 }
 
-h1 { font-size: 2.5rem; letter-spacing: -0.03em; }
-h2 { font-size: 1.875rem; letter-spacing: -0.02em; }
-h3 { font-size: 1.375rem; letter-spacing: -0.01em; }
+h1 { font-size: 2rem; letter-spacing: -0.02em; }
+h2 { font-size: 1.5rem; letter-spacing: -0.015em; }
+h3 { font-size: 1.25rem; letter-spacing: -0.01em; }
 h4 { font-size: 1.125rem; letter-spacing: 0; }
 
 p {
@@ -204,17 +204,17 @@ a:hover {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  padding: 0.625rem 1.375rem;
-  border-radius: var(--md-sys-shape-full);
-  font-family: var(--font-family-brand);
+  padding: 0.5rem 1rem;
+  border-radius: var(--md-sys-shape-sm);
+  font-family: var(--font-family-plain);
   font-size: 0.875rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  font-weight: 500;
+  letter-spacing: 0;
   line-height: 1.25rem;
   cursor: pointer;
   border: 1px solid transparent;
   text-decoration: none;
-  transition: all var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-emphasized);
+  transition: background-color var(--md-sys-motion-duration-short) ease, border-color var(--md-sys-motion-duration-short) ease, color var(--md-sys-motion-duration-short) ease;
   position: relative;
   overflow: hidden;
 }
@@ -231,19 +231,16 @@ a:hover {
 .btn-m3-filled {
   background-color: var(--md-sys-color-primary);
   color: var(--md-sys-color-on-primary);
-  box-shadow: var(--md-sys-elevation-1);
+  box-shadow: none;
 }
 
 .btn-primary:hover:not(:disabled),
 .btn-m3-filled:hover:not(:disabled) {
   background-color: var(--md-sys-color-primary-hover);
-  box-shadow: var(--md-sys-elevation-2);
-  transform: translateY(-1px);
 }
 
 .btn-primary:active:not(:disabled),
 .btn-m3-filled:active:not(:disabled) {
-  transform: translateY(0);
   box-shadow: var(--md-sys-elevation-1);
 }
 
@@ -257,9 +254,8 @@ a:hover {
 
 .btn-secondary:hover:not(:disabled),
 .btn-m3-tonal:hover:not(:disabled) {
-  background-color: #cfd6f2;
+  background-color: var(--md-sys-color-surface-container-highest);
   box-shadow: var(--md-sys-elevation-1);
-  transform: translateY(-1px);
 }
 
 /* Outlined Button (Medium-emphasis) */
@@ -287,8 +283,8 @@ a:hover {
 
 .btn-ghost:hover:not(:disabled),
 .btn-m3-text:hover:not(:disabled) {
-  background-color: rgba(52, 84, 209, 0.08);
-  color: var(--md-sys-color-primary);
+  background-color: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
 }
 
 /* --- M3 Expressive Text Inputs ------------------------------------------ */
@@ -297,7 +293,7 @@ a:hover {
   width: 100%;
   padding: 0.75rem 1rem;
   border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: var(--md-sys-shape-lg);
+  border-radius: var(--md-sys-shape-sm);
   background-color: var(--md-sys-color-surface-container-lowest);
   color: var(--md-sys-color-on-surface);
   font-family: inherit;
@@ -312,7 +308,7 @@ a:hover {
 .input:focus {
   outline: none;
   border-color: var(--md-sys-color-primary);
-  box-shadow: 0 0 0 3px rgba(52, 84, 209, 0.15);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-sys-color-primary) 15%, transparent);
   background-color: #ffffff;
 }
 
@@ -336,7 +332,6 @@ a:hover {
 
 .card-elevated:hover {
   box-shadow: var(--md-sys-elevation-3);
-  transform: translateY(-2px);
 }
 
 /* --- M3 Expressive Chips & Badges --------------------------------------- */
@@ -347,7 +342,7 @@ a:hover {
   padding: 0.3125rem 0.75rem;
   border-radius: var(--md-sys-shape-full);
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1rem;
   background-color: var(--md-sys-color-surface-container-high);
   color: var(--md-sys-color-on-surface-variant);
@@ -390,24 +385,23 @@ a:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at top right, #e8edff, var(--md-sys-color-surface-container-low), #e5e9f4);
+  background: var(--md-sys-color-surface-container-low);
   padding: 1.5rem;
 }
 
 .auth-card {
   width: 100%;
   max-width: 440px;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(16px);
+  background: var(--md-sys-color-surface-container-lowest);
   padding: 2.75rem 2.25rem;
   border-radius: var(--md-sys-shape-xxl);
-  box-shadow: var(--md-sys-elevation-3);
-  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: var(--md-sys-elevation-1);
+  border: 1px solid var(--md-sys-color-outline-subtle);
 }
 
 .auth-title {
-  font-size: 2rem;
-  font-weight: 800;
+  font-size: 1.5rem;
+  font-weight: 600;
   text-align: center;
   margin-bottom: 2rem;
   color: var(--md-sys-color-on-surface);

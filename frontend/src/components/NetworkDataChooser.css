@@ -97,7 +97,6 @@
   border-color: var(--md-sys-color-primary);
   background: var(--md-sys-color-surface-container-lowest);
   box-shadow: var(--md-sys-elevation-2);
-  transform: translateY(-3px);
 }
 
 .network-chooser__sample-button {
@@ -112,7 +111,7 @@
 }
 
 .network-chooser__sample-button:focus-visible {
-  outline: 3px solid rgba(52, 84, 209, 0.25);
+  outline: 3px solid color-mix(in srgb, var(--md-sys-color-primary) 25%, transparent);
   outline-offset: -3px;
 }
 

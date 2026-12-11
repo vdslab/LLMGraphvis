@@ -26,13 +26,12 @@ const Layout = ({ children, fullScreen = false }) => {
         backgroundColor: 'var(--md-sys-color-surface-container-low)',
       }}
     >
-      {/* M3 Expressive Top App Bar */}
+      {/* Top app bar */}
       <header className="app-header"
         style={{
-          minHeight: '64px',
+          minHeight: '56px',
           flexShrink: 0,
-          backgroundColor: 'rgba(255, 255, 255, 0.92)',
-          backdropFilter: 'blur(16px)',
+          backgroundColor: 'var(--md-sys-color-surface-container-lowest)',
           borderBottom: '1px solid var(--md-sys-color-outline-subtle)',
           display: 'flex',
           alignItems: 'center',
@@ -47,11 +46,11 @@ const Layout = ({ children, fullScreen = false }) => {
           <Link
             to="/"
             style={{
-              fontSize: '1.25rem',
+              fontSize: '1.0625rem',
               fontFamily: 'var(--font-family-brand)',
-              fontWeight: 800,
-              letterSpacing: '-0.02em',
-              color: 'var(--md-sys-color-primary)',
+              fontWeight: 650,
+              letterSpacing: '-0.015em',
+              color: 'var(--md-sys-color-on-surface)',
               textDecoration: 'none',
               display: 'flex',
               alignItems: 'center',

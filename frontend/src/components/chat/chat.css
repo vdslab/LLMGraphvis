@@ -1,5 +1,5 @@
 /* ==========================================================================
-   M3 Expressive Chat System Styles
+   Chat panel styles
    ========================================================================== */
 
 .chat {
@@ -26,9 +26,9 @@
 .chat__title {
   margin: 0;
   font-family: var(--font-family-brand);
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
   color: var(--md-sys-color-on-surface);
   white-space: nowrap;
   overflow: hidden;
@@ -115,19 +115,18 @@
 /* M3 Expressive User Message Balloon */
 .bubble--user {
   max-width: 88%;
-  padding: 0.6875rem 1rem;
-  border-radius: 20px 20px 4px 20px;
-  background: var(--md-sys-color-primary);
-  color: var(--md-sys-color-on-primary);
+  padding: 0.5625rem 0.9375rem;
+  border-radius: 18px;
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
   white-space: pre-wrap;
-  line-height: 1.5;
+  line-height: 1.55;
   font-size: 0.875rem;
-  box-shadow: var(--md-sys-elevation-1);
 }
 
 .bubble--assistant {
   color: var(--md-sys-color-on-surface);
-  line-height: 1.6;
+  line-height: 1.7;
   font-size: 0.875rem;
 }
 
@@ -179,9 +178,8 @@
 .disclosure {
   border: 1px solid var(--md-sys-color-outline-subtle);
   border-radius: var(--md-sys-shape-md);
-  background: var(--md-sys-color-surface-container);
+  background: var(--md-sys-color-surface-container-lowest);
   overflow: hidden;
-  transition: all var(--md-sys-motion-duration-short) ease;
 }
 
 .disclosure__summary {
@@ -201,7 +199,7 @@
 }
 
 .disclosure__summary:hover {
-  background: rgba(52, 84, 209, 0.04);
+  background: var(--md-sys-color-surface-container);
 }
 
 .disclosure__chevron {
@@ -246,7 +244,7 @@
 }
 
 .disclosure--thought .disclosure__summary {
-  color: var(--md-sys-color-tertiary);
+  color: var(--md-sys-color-on-surface-variant);
 }
 
 .disclosure--section {
@@ -607,7 +605,6 @@
   color: var(--md-sys-color-primary);
   background: var(--md-sys-color-primary-container);
   border-color: var(--md-sys-color-primary);
-  transform: translateX(-50%) translateY(-1px);
 }
 
 /* The UI the latest reply waits on, shown in the conversation (ADR 0061). */
@@ -700,7 +697,7 @@
 .composer__row:focus-within {
   border-color: var(--md-sys-color-primary);
   background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(52, 84, 209, 0.15);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-sys-color-primary) 15%, transparent);
 }
 
 .composer__input {
@@ -756,7 +753,6 @@
 .composer__send:hover:not(:disabled) {
   background: var(--md-sys-color-primary-hover);
   box-shadow: var(--md-sys-elevation-2);
-  transform: translateY(-1px);
 }
 
 .composer__send:disabled {
@@ -984,7 +980,6 @@
 .input-request__choice-card:hover {
   background: var(--md-sys-color-surface-container);
   border-color: var(--md-sys-color-outline-variant);
-  transform: translateY(-1px);
 }
 
 .input-request__choice-card.is-selected {
@@ -1123,7 +1118,7 @@
 .input-request__other-field textarea:focus {
   outline: none;
   border-color: var(--md-sys-color-primary);
-  box-shadow: 0 0 0 3px rgba(52, 84, 209, 0.15);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-sys-color-primary) 15%, transparent);
 }
 
 .input-request__field {
@@ -1192,7 +1187,6 @@
 .input-request__submit-btn:hover:not(:disabled) {
   background: var(--md-sys-color-primary-hover);
   box-shadow: var(--md-sys-elevation-2);
-  transform: translateY(-1px);
 }
 
 .input-request__submit-btn:active:not(:disabled) {
