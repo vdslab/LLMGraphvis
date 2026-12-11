@@ -152,17 +152,17 @@ const Layout = ({ children, fullScreen = false }) => {
                 className="btn btn-ghost"
                 style={{ fontSize: '0.875rem', padding: '0.5rem 1rem' }}
               >
-                Login
+                Sign in
               </Link>
               <Link
                 to="/register"
-                className="btn btn-primary"
+                className="btn btn-outline"
                 style={{
-                  padding: '0.5rem 1.25rem',
+                  padding: '0.4375rem 1rem',
                   fontSize: '0.875rem',
                 }}
               >
-                Get Started
+                Create account
               </Link>
             </div>
           )}

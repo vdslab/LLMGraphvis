@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
-import { Lock, LogIn, AlertCircle } from 'lucide-react';
+import Logo from '../components/Logo';
+import { LogIn, AlertCircle } from 'lucide-react';
 
 const LoginPage = () => {
   const [username, setUsername] = useState('');
@@ -32,30 +33,19 @@ const LoginPage = () => {
     <div className="auth-container">
       <div className="auth-card fade-in">
         <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
-          <div
-            style={{
-              width: '48px',
-              height: '48px',
-              borderRadius: 'var(--md-sys-shape-lg)',
-              backgroundColor: 'var(--md-sys-color-primary-container)',
-              color: 'var(--md-sys-color-on-primary-container)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginBottom: '1rem',
-            }}
-          >
-            <Lock size={24} />
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.5rem', fontWeight: 650, fontSize: '1.0625rem', letterSpacing: '-0.015em' }}>
+            <Logo size={28} />
+            GraphVisAgent
           </div>
           <h2
             className="auth-title"
             style={{
               marginBottom: '0.5rem',
-              fontSize: '1.75rem',
+              fontSize: '1.375rem',
               color: 'var(--md-sys-color-on-surface)',
             }}
           >
-            Welcome Back
+            Sign in
           </h2>
           <p style={{ margin: 0, color: 'var(--md-sys-color-on-surface-variant)', fontSize: '0.875rem' }}>
             Sign in to continue your network analysis

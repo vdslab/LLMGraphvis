@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useChatStore } from '../stores/chatStore';
 import { Plus, Edit2, MessageSquare } from 'lucide-react';
 
-const ChatList = ({ currentChatId, onClose }) => {
+// `showHeader={false}` where the page already titles the list and offers
+// "New Analysis" (Home).
+const ChatList = ({ currentChatId, onClose, showHeader = true }) => {
   const navigate = useNavigate();
   const fetchChats = useChatStore((state) => state.fetchChats);
   // The open chat can be renamed while this list is mounted (auto-naming arrives
@@ -98,38 +100,40 @@ const ChatList = ({ currentChatId, onClose }) => {
         backgroundColor: 'transparent',
       }}
     >
-      <div
-        style={{
-          padding: '0.875rem 1.25rem',
-          borderBottom: '1px solid var(--md-sys-color-outline-subtle)',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
-      >
-        <h3
+      {showHeader && (
+        <div
           style={{
-            margin: 0,
-            fontSize: '0.9375rem',
-            fontWeight: 700,
-            color: 'var(--md-sys-color-on-surface)',
+            padding: '0.875rem 1.25rem',
+            borderBottom: '1px solid var(--md-sys-color-outline-subtle)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
           }}
         >
-          Your Chats
-        </h3>
-        <button
-          onClick={handleNewChat}
-          className="btn btn-secondary"
-          style={{
-            padding: '0.3125rem 0.75rem',
-            fontSize: '0.75rem',
-            gap: '0.25rem',
-          }}
-        >
-          <Plus size={13} strokeWidth={2.5} />
-          <span>New</span>
-        </button>
-      </div>
+          <h3
+            style={{
+              margin: 0,
+              fontSize: '0.9375rem',
+              fontWeight: 700,
+              color: 'var(--md-sys-color-on-surface)',
+            }}
+          >
+            Your Chats
+          </h3>
+          <button
+            onClick={handleNewChat}
+            className="btn btn-secondary"
+            style={{
+              padding: '0.3125rem 0.75rem',
+              fontSize: '0.75rem',
+              gap: '0.25rem',
+            }}
+          >
+            <Plus size={13} strokeWidth={2.5} />
+            <span>New</span>
+          </button>
+        </div>
+      )}
       <div style={{ flex: 1, overflowY: 'auto', padding: '0.5rem' }}>
         {chats.length === 0 ? (
           <div
