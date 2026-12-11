@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Wrench, Check, X, Loader2, Brain, SkipForward } from 'lucide-react';
+import { Check, X, Loader2, Brain, SkipForward, ChevronDown } from 'lucide-react';
 import { parseMessageContent } from '../../utils/parseMessageContent';
 import Disclosure from './Disclosure';
 import InputRequest from './InputRequest';
@@ -78,7 +78,9 @@ const ToolCall = ({ execution }) => {
   return (
     <div className={`toolcall toolcall--${status}`}>
       <div className="toolcall__head">
-        <Wrench size={12} className="toolcall__tool-icon" aria-hidden />
+        <span className={`toolcall__status toolcall__status--${status}`}>
+          {STATUS_ICON[status] || STATUS_ICON.completed}
+        </span>
         {summary ? (
           <span
             className="toolcall__name toolcall__name--described"
@@ -98,9 +100,18 @@ const ToolCall = ({ execution }) => {
           </span>
         )}
         {duration && <span className="toolcall__duration">{duration}</span>}
-        <span className={`toolcall__status toolcall__status--${status}`}>
-          {STATUS_ICON[status] || STATUS_ICON.completed}
-        </span>
+        {args && (
+          <button
+            type="button"
+            className={`toolcall__toggle ${showArgs ? 'is-open' : ''}`}
+            onClick={() => setShowArgs((open) => !open)}
+            aria-expanded={showArgs}
+            aria-label={showArgs ? 'Hide arguments' : 'Show arguments'}
+            title="Arguments"
+          >
+            <ChevronDown size={13} aria-hidden />
+          </button>
+        )}
         {summary && showSummary && (
           <div id={summaryId} className="toolcall__summary" role="tooltip">
             {summary}
@@ -135,18 +146,7 @@ const ToolCall = ({ execution }) => {
         <p className="toolcall__note">{execution.result.reason}</p>
       )}
 
-      {args && (
-        <>
-          <button
-            type="button"
-            className="toolcall__toggle"
-            onClick={() => setShowArgs((open) => !open)}
-          >
-            {showArgs ? 'Hide arguments' : 'Arguments'}
-          </button>
-          {showArgs && <pre className="toolcall__args">{args}</pre>}
-        </>
-      )}
+      {args && showArgs && <pre className="toolcall__args">{args}</pre>}
     </div>
   );
 };

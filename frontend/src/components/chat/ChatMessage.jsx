@@ -3,6 +3,7 @@ import { Brain, ListChecks, Clock, AlertCircle, AlertTriangle, RotateCw } from '
 import { parseMessageContent } from '../../utils/parseMessageContent';
 import Disclosure from './Disclosure';
 import ToolCall from './ToolCall';
+import ToolActivity from './ToolActivity';
 import Markdown from './Markdown';
 import ViewRestore from './ViewRestore';
 import { interactionForExecution, interactionKey, looksJapanese } from '../../utils/chatInteraction';
@@ -84,6 +85,11 @@ const isRetriedAskUserFailure = (execution, allExecutions, currentIndex) => {
   );
 };
 
+// Tool calls that render as a UI the user answers, not as a log line.
+const isInteractive = (execution) =>
+  (execution.tool_name === 'ask_user' && Boolean(execution.result?.input_request))
+  || (execution.tool_name === 'offer_parameter_tuning' && Boolean(execution.result?.parameter_tuning));
+
 const HELD_TEXT = {
   en: {
     held: 'Held: a question or panel arrived before this was sent',
@@ -108,6 +114,7 @@ const ChatMessage = ({
   activeInteractionKey = null,
   viewVersion = null,
   railKey = undefined,
+  streaming = false,
 }) => {
   const blocks = useMemo(
     () => parseMessageContent(message.content),
@@ -186,68 +193,102 @@ const ChatMessage = ({
     );
   }
 
+  const japanese = looksJapanese(message.content);
+
+  // Fold each run of plain tool calls (and the reasoning between them) into
+  // one ToolActivity. What the user must act on — a question, a tuning panel,
+  // the interaction the latest reply waits on — stays in the flow.
+  const segments = [];
+  blocks.forEach((block, idx) => {
+    let item = null;
+    if (block.type === 'thought') {
+      item = { kind: 'thought', block };
+    } else if (block.type === 'tool') {
+      // A marker whose record has not arrived yet. Rare now that early
+      // results are buffered (see chatStore.pendingToolExecutions), but
+      // the marker must still render as *something* placed correctly.
+      const execution = executions[block.index] || { tool_name: 'Tool call', status: 'running' };
+      if (isRetriedAskUserFailure(execution, executions, block.index)) return;
+      if (isActive(execution)) {
+        segments.push({ type: 'active', execution, idx });
+        return;
+      }
+      if (isInteractive(execution)) {
+        segments.push({ type: 'interactive', execution, idx });
+        return;
+      }
+      item = { kind: 'tool', execution };
+    }
+    const last = segments.at(-1);
+    if (item) {
+      if (last?.type === 'activity') last.items.push(item);
+      else segments.push({ type: 'activity', items: [item], idx });
+    } else {
+      segments.push({ type: 'block', block, idx });
+    }
+  });
+  const lastSegment = segments.at(-1);
+
+  const renderBlock = (block, idx) => {
+    switch (block.type) {
+      case 'steps':
+        return <StepsBlock key={idx} block={block} />;
+      case 'error':
+        return <ErrorBlock key={idx} block={block} />;
+      case 'collapsible':
+        return (
+          <Disclosure key={idx} label={block.title} tone="section" defaultOpen={block.open}>
+            <Markdown>{block.content}</Markdown>
+          </Disclosure>
+        );
+      default:
+        return (
+          <div key={idx} className="bubble bubble--assistant">
+            <Markdown>{block.content}</Markdown>
+          </div>
+        );
+    }
+  };
+
   return (
     <div className="msg msg--assistant" data-rail-key={railKey}>
-      {blocks.map((block, idx) => {
-        switch (block.type) {
-          case 'thought':
-            return <ThoughtBlock key={idx} block={block} />;
-          case 'steps':
-            return <StepsBlock key={idx} block={block} />;
-          case 'error':
-            return <ErrorBlock key={idx} block={block} />;
-          case 'collapsible':
-            return (
-              <Disclosure
-                key={idx}
-                label={block.title}
-                tone="section"
-                defaultOpen={block.open}
-              >
-                <Markdown>{block.content}</Markdown>
-              </Disclosure>
-            );
-          case 'tool': {
-            // A marker whose record has not arrived yet. Rare now that early
-            // results are buffered (see chatStore.pendingToolExecutions), but
-            // the marker must still render as *something* placed correctly.
-            const execution = executions[block.index] || {
-              tool_name: 'Tool call',
-              status: 'running',
-            };
-            if (isRetriedAskUserFailure(execution, executions, block.index)) {
-              return null;
+      {segments.map((segment) => {
+        switch (segment.type) {
+          case 'activity':
+            // Reasoning alone, with no tool call, reads as before.
+            if (!segment.items.some((item) => item.kind === 'tool')) {
+              return segment.items.map((item, n) => (
+                <ThoughtBlock key={`${segment.idx}-${n}`} block={item.block} />
+              ));
             }
+            return (
+              <ToolActivity
+                key={segment.idx}
+                items={segment.items}
+                japanese={japanese}
+                live={streaming && segment === lastSegment}
+              />
+            );
+          case 'active':
             // The UI the latest reply is waiting on stays in the flow, marked
             // so the panel can bring it into view (ADR 0061).
-            if (isActive(execution)) {
-              return (
-                <div key={idx} className="msg__active-interaction" data-active-interaction>
-                  <ToolCall execution={execution} />
-                </div>
-              );
-            }
-            return <ToolCall key={idx} execution={execution} />;
-          }
-          default:
             return (
-              <div key={idx} className="bubble bubble--assistant">
-                <Markdown>{block.content}</Markdown>
+              <div key={segment.idx} className="msg__active-interaction" data-active-interaction>
+                <ToolCall execution={segment.execution} />
               </div>
             );
+          case 'interactive':
+            return <ToolCall key={segment.idx} execution={segment.execution} />;
+          default:
+            return renderBlock(segment.block, segment.idx);
         }
       })}
 
       {orphanExecutions.length > 0 && (
-        <Disclosure
-          label="Actions"
-          meta={`${orphanExecutions.length}`}
-          tone="section"
-        >
-          {orphanExecutions.map((execution, idx) => (
-            <ToolCall key={idx} execution={execution} />
-          ))}
-        </Disclosure>
+        <ToolActivity
+          items={orphanExecutions.map((execution) => ({ kind: 'tool', execution }))}
+          japanese={japanese}
+        />
       )}
 
       {activeOrphan && (
@@ -256,7 +297,7 @@ const ChatMessage = ({
         </div>
       )}
 
-      {viewVersion && <ViewRestore version={viewVersion} japanese={looksJapanese(message.content)} />}
+      {viewVersion && <ViewRestore version={viewVersion} japanese={japanese} />}
     </div>
   );
 };

@@ -152,6 +152,7 @@ describe('ChatInterface', () => {
         });
         render(<ChatInterface />);
 
+        fireEvent.click(screen.getByRole('button', { name: /Used 1 tool/ }));
         expect(screen.getByTitle('analysis_degree_centrality')).toBeInTheDocument();
         const toggle = screen.getByRole('button', { name: 'Thinking' });
         expect(toggle).toHaveAttribute('aria-expanded', 'false');

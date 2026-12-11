@@ -50,6 +50,7 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
     progressSteps,
     runningTool,
     chatId,
+    streamingMessageId,
   } = useChatStore(useShallow((state) => ({
     messages: state.messages,
     sendMessage: state.sendMessage,
@@ -61,6 +62,7 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
     progressSteps: state.progressSteps,
     runningTool: state.runningTool,
     chatId: state.chatId,
+    streamingMessageId: state.streamingMessageId,
   })));
   const nodes = useNetworkStore((state) => state.nodes);
   // Replacing the network from the composer's attach button.
@@ -295,6 +297,7 @@ const ChatInterface = ({ contextNode, onMessageSent, onCancelContext }) => {
           {messages.map((message) => (
             <ChatMessage key={renderKeyOf(message)} message={message} onRetry={retryMessage}
               railKey={String(message.id ?? message.localId)}
+              streaming={isLoading && message.id != null && message.id === streamingMessageId}
               onRelease={(held, options) => releaseHeld(held.localId, options)}
               onDiscard={(held) => discardHeld(held.localId)}
               canAnswer={interaction?.kind === 'choice'}

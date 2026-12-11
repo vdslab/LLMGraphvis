@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import ChatMessage from '../components/chat/ChatMessage';
 import { useChatStore } from '../stores/chatStore';
 import { useNetworkStore } from '../stores/networkStore';
@@ -73,7 +73,73 @@ describe('ChatMessage', () => {
     };
 
     render(<ChatMessage message={message} />);
+    // Folded away with the rest of the run, but the failure shows on the fold.
+    expect(screen.getByText('1 failed')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Used 1 tool/ }));
     expect(screen.getByText('Graph is disconnected')).toBeInTheDocument();
+  });
+
+  it('folds consecutive tool calls into one line and keeps the answer outside', () => {
+    const message = {
+      role: 'model',
+      content: [
+        '::tool-execution{index="0"}',
+        '::tool-execution{index="1"}',
+        '::tool-execution{index="2"}',
+        '次数中心性でノードの大きさを変えました。',
+      ].join('\n\n'),
+      tool_executions: [
+        { tool_name: 'tool_search', status: 'completed', started_at: '2026-01-01T00:00:00.000Z', completed_at: '2026-01-01T00:00:00.080Z' },
+        { tool_name: 'analysis_degree_centrality', status: 'completed', started_at: '2026-01-01T00:00:00.000Z', completed_at: '2026-01-01T00:00:00.120Z' },
+        { tool_name: 'visualization_set_node_size', status: 'completed' },
+      ],
+    };
+
+    render(<ChatMessage message={message} />);
+    const fold = screen.getByRole('button', { name: /3個のツールを使用/ });
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('200ms')).toBeInTheDocument();
+    expect(screen.queryByText(/analysis_/)).not.toBeInTheDocument();
+    expect(screen.getByText('次数中心性でノードの大きさを変えました。')).toBeInTheDocument();
+
+    fireEvent.click(fold);
+    expect(screen.getByText(/analysis_/)).toBeInTheDocument();
+    expect(screen.getByTitle('visualization_set_node_size')).toBeInTheDocument();
+  });
+
+  it('keeps a live run open and names the call in flight', () => {
+    const message = {
+      role: 'model',
+      content: '::tool-execution{index="0"}\n\n::tool-execution{index="1"}',
+      tool_executions: [
+        { tool_name: 'tool_search', status: 'completed' },
+        { tool_name: 'layout_forceatlas2', status: 'running' },
+      ],
+    };
+
+    render(<ChatMessage message={message} streaming />);
+    const fold = screen.getByRole('button', { name: /Running layout_forceatlas2/ });
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('splits runs around a question the user must answer', () => {
+    const message = {
+      role: 'model',
+      content: '::tool-execution{index="0"}\n\n::tool-execution{index="1"}\n\n::tool-execution{index="2"}',
+      tool_executions: [
+        { tool_name: 'tool_search', status: 'completed' },
+        {
+          tool_name: 'ask_user',
+          status: 'completed',
+          result: { input_request: { id: 'r', chat_id: 1, status: 'pending', question: 'Which view?', fields: [] } },
+        },
+        { tool_name: 'analysis_pagerank', status: 'completed' },
+      ],
+    };
+
+    render(<ChatMessage message={message} />);
+    expect(screen.getAllByRole('button', { name: /Used 1 tool/ })).toHaveLength(2);
+    expect(screen.getByText('Which view?')).toBeInTheDocument();
   });
 
   it('shows a failed turn as an error card with the raw error folded away', () => {

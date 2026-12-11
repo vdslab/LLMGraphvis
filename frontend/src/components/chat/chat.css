@@ -306,58 +306,128 @@
   margin-bottom: 0;
 }
 
-/* --- Tool calls ----------------------------------------------------------- */
+/* --- Tool activity (a folded run of tool calls) -------------------------- */
+
+.disclosure--activity {
+  border: none;
+  background: none;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.disclosure--activity > .disclosure__summary {
+  width: auto;
+  max-width: 100%;
+  padding: 0.125rem 0;
+  gap: 0.375rem;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.8125rem;
+}
+
+.disclosure--activity > .disclosure__summary:hover {
+  background: none;
+  color: var(--md-sys-color-on-surface);
+}
+
+.disclosure--activity > .disclosure__summary .disclosure__label {
+  font-weight: 500;
+}
+
+.disclosure--activity > .disclosure__summary .disclosure__meta {
+  margin-left: 0;
+  padding: 0;
+  background: none;
+  color: var(--md-sys-color-outline);
+  font-weight: 400;
+  display: inline-flex;
+  gap: 0.375rem;
+}
+
+.disclosure--activity > .disclosure__summary .disclosure__meta::before {
+  content: '·';
+}
+
+.activity__failed {
+  color: var(--md-sys-color-error);
+}
+
+.activity__label.is-live {
+  background: linear-gradient(
+    90deg,
+    var(--md-sys-color-on-surface-variant) 0%,
+    var(--md-sys-color-outline-variant) 50%,
+    var(--md-sys-color-on-surface-variant) 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: activityShimmer 1.6s linear infinite;
+}
+
+@keyframes activityShimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activity__label.is-live { animation: none; color: inherit; background: none; }
+}
+
+.disclosure--activity > .disclosure__body {
+  margin: 0.25rem 0 0 0.4375rem;
+  padding: 0 0 0 0.875rem;
+  border-top: none;
+  border-left: 1px solid var(--md-sys-color-outline-variant);
+  background: none;
+}
+
+.activity__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.activity__item .disclosure--thought {
+  margin: 0.25rem 0;
+}
+
+/* --- One tool call --------------------------------------------------------- */
 
 .toolcall {
-  border: 1px solid var(--md-sys-color-outline-subtle);
-  border-left: 3px solid var(--md-sys-color-success);
-  border-radius: var(--md-sys-shape-md);
-  background: var(--md-sys-color-surface-container-low);
-  padding: 0.4375rem 0.625rem;
   min-width: 0;
-  box-shadow: var(--md-sys-elevation-0);
-}
-
-.toolcall--failed {
-  border-left-color: var(--md-sys-color-error);
-  background: #fff8f8;
-}
-
-.toolcall--running {
-  border-left-color: var(--md-sys-color-warning);
-  background: #fffdf5;
-}
-
-.toolcall--deferred {
-  border-left-color: var(--md-sys-color-outline);
+  padding: 0.1875rem 0;
 }
 
 .toolcall__head {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0.4375rem;
+  gap: 0.5rem;
   min-width: 0;
-}
-
-.toolcall__tool-icon {
-  flex-shrink: 0;
-  color: var(--md-sys-color-outline);
 }
 
 .toolcall__name {
   font-family: var(--font-family-code);
-  font-size: 0.78125rem;
-  font-weight: 600;
-  color: var(--md-sys-color-on-surface);
+  font-size: 0.75rem;
+  color: var(--md-sys-color-on-surface-variant);
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
+.toolcall--failed .toolcall__name {
+  color: var(--md-sys-color-error);
+}
+
 .toolcall__name--described {
   cursor: help;
-  text-decoration: underline dotted var(--md-sys-color-outline);
-  text-underline-offset: 3px;
+}
+
+.toolcall__name--described:hover {
+  color: var(--md-sys-color-on-surface);
 }
 
 .toolcall__name--described:focus-visible {
@@ -366,7 +436,7 @@
   border-radius: 2px;
 }
 
-/* Below the head and within the card, so a narrow panel never clips it. */
+/* Below the head and within the row, so a narrow panel never clips it. */
 .toolcall__summary {
   position: absolute;
   top: calc(100% + 6px);
@@ -376,10 +446,11 @@
   max-width: 22rem;
   padding: 8px 10px;
   border: 1px solid var(--md-sys-color-outline-subtle);
-  border-radius: 8px;
+  border-radius: var(--md-sys-shape-sm);
   background: var(--md-sys-color-surface-container-lowest);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+  box-shadow: var(--md-sys-elevation-2);
   color: var(--md-sys-color-on-surface);
+  font-family: var(--font-family-plain);
   font-size: 0.75rem;
   font-weight: 400;
   line-height: 1.45;
@@ -399,51 +470,57 @@
   flex-shrink: 0;
 }
 
-.toolcall__status--completed { color: var(--md-sys-color-success); }
+.toolcall__status--completed { color: var(--md-sys-color-outline); }
 .toolcall__status--failed { color: var(--md-sys-color-error); }
-.toolcall__status--running { color: var(--md-sys-color-warning); }
+.toolcall__status--running { color: var(--md-sys-color-primary); }
 .toolcall__status--deferred { color: var(--md-sys-color-outline); }
 
-.toolcall__thought {
-  margin-top: 0.375rem;
-}
-
-.toolcall__error {
-  margin: 0.25rem 0 0;
-  font-size: 0.75rem;
-  color: var(--md-sys-color-error);
-  overflow-wrap: break-word;
-}
-
-.toolcall__note {
-  margin: 0.25rem 0 0;
-  font-size: 0.75rem;
-  color: var(--md-sys-color-outline);
-  overflow-wrap: break-word;
-}
-
 .toolcall__toggle {
-  margin-top: 0.25rem;
-  padding: 0;
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 2px;
   border: none;
+  border-radius: var(--md-sys-shape-xs);
   background: none;
   cursor: pointer;
-  font: inherit;
-  font-size: 0.6875rem;
-  color: var(--md-sys-color-primary);
-  font-weight: 500;
+  color: var(--md-sys-color-outline);
 }
+
+.toolcall__duration + .toolcall__toggle { margin-left: 0; }
+.toolcall__name + .toolcall__toggle { margin-left: auto; }
 
 .toolcall__toggle:hover {
-  text-decoration: underline;
+  color: var(--md-sys-color-on-surface);
+  background: var(--md-sys-color-surface-container);
 }
 
+.toolcall__toggle svg {
+  transition: transform var(--md-sys-motion-duration-short) ease;
+}
+
+.toolcall__toggle.is-open svg {
+  transform: rotate(180deg);
+}
+
+.toolcall__thought {
+  margin-top: 0.25rem;
+}
+
+.toolcall__error,
+.toolcall__note {
+  margin: 0.125rem 0 0 1.25rem;
+  font-size: 0.75rem;
+  overflow-wrap: break-word;
+}
+
+.toolcall__error { color: var(--md-sys-color-error); }
+.toolcall__note { color: var(--md-sys-color-outline); }
+
 .toolcall__args {
-  margin: 0.3125rem 0 0;
-  padding: 0.5rem;
+  margin: 0.25rem 0 0.25rem 1.25rem;
+  padding: 0.5rem 0.625rem;
   border-radius: var(--md-sys-shape-sm);
-  background: var(--md-sys-color-surface-container-lowest);
-  border: 1px solid var(--md-sys-color-outline-subtle);
+  background: var(--md-sys-color-surface-container-low);
   font-family: var(--font-family-code);
   font-size: 0.6875rem;
   line-height: 1.5;
