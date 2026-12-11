@@ -1,5 +1,6 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Settings } from 'lucide-react';
+import Logo from './Logo';
 import { useAuthStore } from '../stores/authStore';
 import { useSettingsStore } from '../stores/settingsStore';
 
@@ -57,15 +58,7 @@ const Layout = ({ children, fullScreen = false }) => {
               gap: '0.5rem',
             }}
           >
-            <span
-              style={{
-                width: '10px',
-                height: '10px',
-                borderRadius: '50%',
-                backgroundColor: 'var(--md-sys-color-primary)',
-                boxShadow: '0 0 10px rgba(52, 84, 209, 0.6)',
-              }}
-            />
+            <Logo />
             GraphVisAgent
           </Link>
 
