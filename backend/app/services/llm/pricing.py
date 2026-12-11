@@ -19,10 +19,10 @@ A model's rate depends on two more things (ADR 0043):
 Rates are list prices per 1M tokens. Anthropic (first-party API) and OpenAI
 (standard tier) come from their pricing pages, checked on 2026-10-27. Gemini
 rates are Vertex AI's standard (online) rates on the global endpoint, which is
-how this app calls Gemini (ADR 0063); `scripts/check_gemini_pricing.py` lists
-where they differ from Google's Cloud Billing Catalog, last run 2026-12-11.
-Off-peak rates are not used, and no long-context rate is entered for the
-Gemini 4 models. Re-check the rates when a model is added. Gemini
+how this app calls Gemini (ADR 0063); `pricing_check.py` lists where they
+differ from Google's Cloud Billing Catalog (last run 2026-12-11). Off-peak
+rates are not used, and no long-context rate is entered for the Gemini 4
+models. Re-check the rates when a model is added. Gemini
 context-cache storage, billed per hour, is not included.
 """
 

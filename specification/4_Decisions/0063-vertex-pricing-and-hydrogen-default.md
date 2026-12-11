@@ -27,7 +27,7 @@
    この日付は Billing Catalog が返した単価の適用開始時刻である。
 2. **Gemini の既定モデルを `gemini-4-hydrogen` にする。** 同じ単価で新しい世代の
    モデルを使える。`gemini-3.8-flash` は選択肢に残す。
-3. **単価の確認にスクリプトを使う。** `scripts/check_gemini_pricing.py` が Billing
+3. **単価の確認にスクリプトを使う。** `backend/app/services/llm/pricing_check.py` が Billing
    Catalog API から Vertex AI の SKU を取得し、単価表との差を一覧にする。
    単価表は自動では書き換えない。差を人が確かめてから直し、コミットする。
 
@@ -52,5 +52,5 @@
 - `backend/app/services/llm/pricing.py`: Gemini の単価の出典は Vertex の料金表。
 - `backend/app/services/llm/providers/defaults.py`: `DEFAULT_GEMINI_MODEL` は
   `gemini-4-hydrogen`。ADR 0007 と 0043 の「既定は最新の安定版 Flash」を置き換える。
-- `scripts/check_gemini_pricing.py`: Gemini のモデルを追加したり単価を見直したり
+- `backend/app/services/llm/pricing_check.py`: Gemini のモデルを追加したり単価を見直したり
   するときに実行する。
